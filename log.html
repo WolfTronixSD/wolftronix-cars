@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Car Log Analyzer</title>
 <style>
+@media print{body{background:#fff;color:#000}header{border-color:#000}.card{break-inside:avoid;border:1px solid #999;background:#fff}button,input,select,#drop,.tip{display:none!important}
+ canvas{background:#fff!important}.scroll{max-height:none!important;overflow:visible!important}td,th{color:#000!important;background:#fff!important}.k{background:#f2f2f2}.k b{color:#000}h1 span,h2{color:#000}}
 :root{--bg:#0f1115;--card:#1a1d24;--card2:#20242d;--line:#2c313b;--tx:#e8ecf2;--mut:#9aa7b8;--yel:#ffd400;--red:#ff4b3e;--grn:#2ee57a;--blu:#4db8ff;--org:#ff9f2e;--pur:#c58bff;--gry:#7d8896}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,Segoe UI,Roboto,sans-serif}
@@ -49,7 +51,8 @@ td.n,th.n{text-align:right}tr:hover td{background:#ffffff08}
 </div>
 <div class="card" style="border-color:var(--grn)"><h2>Where</h2><div class="sub" id="whx"></div><div class="row"><button id="bCity">Find city names</button><span class="sub" id="cst"></span></div>
  <div class="sub">City names are looked up by themselves after loading, from OpenStreetMap: only the positions, rounded to about 1 km, are sent, once each; the names are kept in this browser. Positions come from the trips in the export (where each trip started and ended), so events while parked get the place of the last trip's end.</div></div>
-<div class="card" style="border-color:var(--blu)"><h2>Summary</h2><div class="kp" id="sum"></div><div class="sub" id="sumx" style="margin-top:8px"></div></div>
+<div class="card" style="border-color:var(--org)"><h2>Unusual days</h2><div class="sub">Days that stand out against your normal day: knocks at night, alarms, unknown close devices, 12 V dips. Tap a day for its report.</div><div class="ws" id="odd"></div></div>
+<div class="card" style="border-color:var(--blu)"><h2>Summary <button id="bPrint">print / PDF</button></h2><div class="kp" id="sum"></div><div class="sub" id="sumx" style="margin-top:8px"></div></div>
 <div class="g2">
  <div class="card"><h2>Day report <input type="date" id="dDay"></h2><div id="dRep" class="sub" style="font-size:14px;color:var(--tx)"></div></div>
  <div class="card"><h2>This week vs last week <button id="bWk">weekly picture</button></h2><div class="ws" id="wk"></div></div>
@@ -190,7 +193,7 @@ function amap(A){const P=A.filter(e=>e.pos&&e.pos.p&&(e.g=="alarm"||e.g=="knock"
     .bindTooltip(String(n),{permanent:true,direction:"center",className:"",opacity:.9})
     .bindPopup("<b>"+n+" event"+(n>1?"s":"")+" here</b>"+(al?", "+al+" alarm"+(al>1?"s":""):"")+"<br>"+esc(where(o.L[0]))+"<br>"+o.L.slice(-8).reverse().map(e=>ft(e.t)+" "+esc(e.x)).join("<br>")+(n>8?"<br>...":""))});
   AM.fitBounds(L.latLngBounds(B).pad(.3),{maxZoom:16});$("amx").textContent=P.length+" knocks / alarms at "+Object.keys(S).length+" parking spot(s). The number = events at that spot; red = at least one alarm. The box has no GPS fix while parked in the garage, so each event sits where the trip before it ended, not on the exact spot."}).catch(()=>{$("amap").innerHTML="<div class=sub style='padding:12px'>The map needs internet (OpenStreetMap / unpkg).</div>"})}
-function draw(){const L=sel(),A=selAll();whereSum(A);if(!$("dDay").value&&EV.length)$("dDay").value=fd(EV[EV.length-1].t);dayRep();weekCmp();amap(A);summary(L,A);perDay(L);heat(L);timeline(L);knocks(A);khist(A);drops(A);trips(A);scans(A);devices(A);trackers(A);away(A);table(L)}
+function draw(){const L=sel(),A=selAll();whereSum(A);if(!$("dDay").value&&EV.length)$("dDay").value=fd(EV[EV.length-1].t);dayRep();weekCmp();amap(A);summary(L,A);perDay(L);heat(L);timeline(L);knocks(A);khist(A);drops(A);trips(A);scans(A);devices(A);trackers(A);oddDays(A);away(A);table(L)}
 function summary(L,A){const n=g=>A.filter(e=>e.g==g).length,tr=A.filter(e=>e.k=="trip"),mi=tr.reduce((s,e)=>s+(e.mi||0),0),kn=A.filter(e=>e.k.startsWith("shock")),sc=A.filter(e=>e.k=="scan"),hm=A.filter(e=>e.k=="home");
  const days=new Set(A.map(e=>fd(e.t))).size,pk=kn.length?Math.max(...kn.map(e=>e.v||0)):0;
  const K=(l,v,s)=>"<div class=k><span>"+l+"</span><b>"+v+"</b><span>"+(s||"")+"</span></div>";
@@ -246,6 +249,11 @@ function devices(A){const S=A.filter(e=>e.k=="scan"),K=A.filter(e=>e.g=="alarm"|
  tab("btl",$("bt"),$("btx"),"Bluetooth ids");tab("wfl",$("wf"),$("wfx"),"Wi-Fi networks");
  const U={};S.forEach(e=>{const k=K.filter(x=>Math.abs(x.t-e.t)<=600);if(!k.length)return;(e.btl||[]).forEach(([id,r])=>{if(id=="?"||KN[id]||r<-55)return;const u=U[id]=U[id]||{id,n:0,best:-200,ts:[],w:{}};u.n++;u.best=Math.max(u.best,r);u.ts.push(e.t);const wh=where(e);if(wh)u.w[wh]=(u.w[wh]||0)+1})});
  const UR=Object.values(U).sort((a,b)=>b.best-a.best);$("unk").innerHTML=UR.length?"<table><tr><th>Id</th><th class=n>Closest dBm</th><th class=n>Scans</th><th>Where</th><th>When</th><th></th></tr>"+UR.slice(0,60).map(u=>"<tr><td>"+esc(u.id)+"</td><td class=n><b>"+u.best+"</b></td><td class=n>"+u.n+"</td><td>"+wtop(u.w)+"</td><td style='white-space:normal'>"+u.ts.slice(0,4).map(ft).join(", ")+(u.ts.length>4?" ...":"")+"</td><td><button data-n=\""+esc(u.id)+"\" onclick='nameIt(this.dataset.n)' style='font-size:11px;padding:1px 7px'>name</button></td></tr>").join("")+"</table>":"<div class=sub>none: every close device at a knock has a name, or there were none</div>"}
+function oddDays(A){const D={};A.forEach(e=>{const d=fd(e.t),o=D[d]=D[d]||{d,kn:0,nk:0,al:0,dr:0,unk:new Set()};const h=new Date(e.t*1000).getHours();
+  if(e.k.startsWith("shock")){o.kn++;if(h>=22||h<6)o.nk++}if(e.g=="alarm")o.al++;if(e.k=="drop")o.dr++;if(e.k=="scan")(e.btl||[]).forEach(([id,r])=>{if(id!="?"&&!KN[id]&&r>=-55)o.unk.add(id)})});
+ const L=Object.values(D);if(L.length<2){$("odd").innerHTML="<div class=sub>Needs at least 2 days of log.</div>";return}
+ L.forEach(o=>o.sc=o.nk*3+o.al*4+o.kn+o.dr+o.unk.size*0.25);const med=L.map(o=>o.sc).sort((a,b)=>a-b)[(L.length-1)>>1],R=L.filter(o=>o.sc>Math.max(3,med*1.5)).sort((a,b)=>b.sc-a.sc).slice(0,10);
+ $("odd").innerHTML=R.length?"<table><tr><th>Day</th><th class=n>Score</th><th>Why</th></tr>"+R.map(o=>"<tr style='cursor:pointer' onclick='$(\"dDay\").value=\""+o.d+"\";dayRep();$(\"dRep\").scrollIntoView({behavior:\"smooth\",block:\"center\"})'><td><b>"+new Date(o.d+"T12:00").toLocaleDateString([], {weekday:"short",month:"short",day:"numeric"})+"</b></td><td class=n>"+o.sc.toFixed(0)+mb(o.sc/R[0].sc,"#ff9f2e")+"</td><td style='white-space:normal'>"+[o.al?o.al+" alarm"+(o.al>1?"s":""):"",o.nk?o.nk+" knock"+(o.nk>1?"s":"")+" at night":"",o.kn-o.nk>0?(o.kn-o.nk)+" knock"+(o.kn-o.nk>1?"s":"")+" by day":"",o.unk.size?o.unk.size+" unknown close device"+(o.unk.size>1?"s":""):"",o.dr?o.dr+" 12 V dip"+(o.dr>1?"s":""):""].filter(Boolean).join(", ")+"</td></tr>").join("")+"</table><div class=sub>Score = 4 per alarm, 3 per knock at night (22-6 h), 1 per other knock or 12 V dip, 0.25 per unknown close device; a day shows here when it scores more than 1.5 times your normal day (median "+med.toFixed(1)+").</div>":"<div class=sub>&#x2705; No day stands out in this selection.</div>"}
 function trackers(A){const S=A.filter(e=>e.k=="scan"&&e.pos&&e.pos.p),M={};S.forEach(e=>(e.btl||[]).forEach(([id,r])=>{if(id=="?"||KN[id])return;const m=M[id]=M[id]||{id,pl:{},n:0,best:-200,t0:e.t,t1:e.t};m.n++;m.best=Math.max(m.best,r);m.t1=e.t;const w=where(e);m.pl[w]=(m.pl[w]||0)+1}));
  const R=Object.values(M).filter(m=>Object.keys(m.pl).length>=2).sort((a,b)=>Object.keys(b.pl).length-Object.keys(a.pl).length||b.best-a.best);
  $("trk").innerHTML=!S.length?"<div class=sub>Needs scans with a known place (trips in the export).</div>":R.length?"<table><tr><th>Id</th><th class=n>Places</th><th class=n>Seen</th><th class=n>Closest dBm</th><th>First / last</th><th>Where</th><th></th></tr>"+R.slice(0,40).map(m=>{const pk=Object.keys(m.pl);
@@ -270,7 +278,7 @@ const dz=$("drop");["dragenter","dragover"].forEach(k=>dz.addEventListener(k,e=>
 $("bLap").onclick=()=>fetch("http://localhost:8777/carlog_all").then(r=>{if(!r.ok)throw r.status;return r.text()}).then(t=>{const n=addText(t);rebuild();$("lst").textContent=n+" new lines from the laptop archive · "+LINES.size+" kept"}).catch(()=>{$("lst").textContent="The laptop archive did not answer: it needs the RSSI monitor running on this computer (tools/rssi/rssi_monitor.py)."});
 $("bSave").onclick=()=>dl("wolftronix-carlog-all.txt","# WolfTronix car log (epoch since 2000 | car | kind | text)\n"+[...LINES].sort().join("\n")+"\n","text/plain");
 $("bClr").onclick=()=>{if(!confirm("Forget the log kept in this browser? Your exported files are not touched."))return;LINES=new Set();store.del();rebuild();$("lst").textContent="forgotten"};
-$("bCity").onclick=findCities;
+$("bCity").onclick=findCities;$("bPrint").onclick=()=>window.print();
 // route archive: car|trip start,time,lat,lon,km/h[,alt,temp,hum] from the laptop's track_all.txt (kept only in this page, not saved)
 let RT={},RM=null;
 $("bTrk").onclick=()=>fetch("http://localhost:8777/track_all").then(r=>{if(!r.ok)throw r.status;return r.text()}).then(t=>{RT={};t.split(/\r?\n/).forEach(l=>{const i=l.indexOf("|");if(i<0)return;const car=l.slice(0,i).replace(/^car-/,""),f=l.slice(i+1).split(",");if(f.length<5)return;
