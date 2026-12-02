@@ -48,7 +48,7 @@ td.n,th.n{text-align:right}tr:hover td{background:#ffffff08}
  <div class="row"><input id="fQ" placeholder="search text, e.g. a Bluetooth id or Wi-Fi name" size="40"></div>
 </div>
 <div class="card" style="border-color:var(--grn)"><h2>Where</h2><div class="sub" id="whx"></div><div class="row"><button id="bCity">Find city names</button><span class="sub" id="cst"></span></div>
- <div class="sub">City names come from OpenStreetMap: only the positions, rounded to about 1 km, are sent, once each; the names are kept in this browser. Positions come from the trips in the export (where each trip started and ended), so events while parked get the place of the last trip's end.</div></div>
+ <div class="sub">City names are looked up by themselves after loading, from OpenStreetMap: only the positions, rounded to about 1 km, are sent, once each; the names are kept in this browser. Positions come from the trips in the export (where each trip started and ended), so events while parked get the place of the last trip's end.</div></div>
 <div class="card" style="border-color:var(--blu)"><h2>Summary</h2><div class="kp" id="sum"></div><div class="sub" id="sumx" style="margin-top:8px"></div></div>
 <div class="g2">
  <div class="card"><h2>Day report <input type="date" id="dDay"></h2><div id="dRep" class="sub" style="font-size:14px;color:var(--tx)"></div></div>
@@ -122,19 +122,19 @@ let TRP={},CITY={};try{CITY=JSON.parse(localStorage.getItem("wt_city2")||"{}")}c
 function nb(a){const town=a.city||a.town||a.village||a.hamlet||"",part=a.suburb||a.quarter||a.city_district||"";return part&&part!=town?part:(town||a.county||"")}
 function posAt(car,t){const L=TRP[car];if(!L||!L.length)return null;let prev=null;for(const x of L){if(t>=x.t&&t<=x.t+x.dur)return {drv:1};if(x.t+x.dur<=t)prev=x;else{return prev?{p:prev.b}:{p:x.a}}}return prev?{p:prev.b}:null}
 function rk(p){return p[0].toFixed(2)+","+p[1].toFixed(2)}
-function where(e){const w=e.pos;if(!w)return "";if(w.drv)return "driving";const h=home();if(h&&rk(w.p)==rk(h))return "Home";const k=rk(w.p);return CITY[k]||k}
+function where(e){const w=e.pos;if(!w)return "";if(w.drv)return "driving";const k=rk(w.p),h=home();if(h&&k==rk(h))return "Home"+(CITY[k]?" · "+CITY[k]:"");return CITY[k]||k}
 function rebuild(){TRP={};[...LINES].filter(l=>l.startsWith("T|")).map(ptrip).filter(Boolean).forEach(x=>{(TRP[x.car]=TRP[x.car]||[]).push(x)});
  Object.values(TRP).forEach(L=>{L.sort((a,b)=>a.t-b.t);for(let i=L.length-1;i>0;i--)if(L[i].t==L[i-1].t)L.splice(i,1)});
  EV=[...LINES].filter(l=>!l.startsWith("T|")).map(parse).filter(Boolean).sort((a,b)=>a.t-b.t);EV.forEach(e=>e.pos=posAt(e.car,e.t));CARS={};EV.forEach(e=>CARS[e.car]=(CARS[e.car]||0)+1);
  const ok=store.set([...LINES].join("\n"));$("lst").textContent=LINES.size+" lines kept in this browser"+(ok?"":" (too big to keep: load the files again next time)");
  $("out").hidden=!EV.length;if(!EV.length){$("st").textContent="No log loaded yet";return}
- const ntr=Object.values(TRP).reduce((a,L)=>a+L.length,0);$("st").textContent=EV.length+" events, "+ft(EV[0].t)+" to "+ft(EV[EV.length-1].t)+(ntr?" · "+ntr+" trips with positions":"");
+ const ntr=Object.values(TRP).reduce((a,L)=>a+L.length,0);$("st").textContent=EV.length+" events, "+ft(EV[0].t)+" to "+ft(EV[EV.length-1].t)+(ntr?" · "+ntr+" trips with positions":"");setTimeout(()=>{if(cityKeys().length)findCities()},300);
  $("fCar").innerHTML="<option value=''>all cars</option>"+Object.keys(CARS).sort().map(c=>"<option"+(F.car==c?" selected":"")+">"+esc(c)+"</option>").join("");
  $("fG").innerHTML=Object.keys(G).map(g=>"<button data-g='"+g+"' class='"+(F.g.has(g)?"on":"")+"' style='color:"+G[g][1]+"'>"+G[g][0]+"</button>").join("");
  $("fG").querySelectorAll("button").forEach(b=>b.onclick=()=>{const g=b.dataset.g;F.g.has(g)?F.g.delete(g):F.g.add(g);rebuild()});draw()}
 function sel(){const q=F.q.toLowerCase();return EV.filter(e=>(!F.car||e.car==F.car)&&(F.a==null||e.t>=F.a)&&(F.b==null||e.t<F.b)&&F.g.has(e.g)&&(!q||(e.x+" "+e.k+" "+e.car).toLowerCase().includes(q)))}
 function selAll(){return EV.filter(e=>(!F.car||e.car==F.car)&&(F.a==null||e.t>=F.a)&&(F.b==null||e.t<F.b))}
-function cityKeys(){const s=new Set(),h=home(),hk=h&&rk(h);EV.forEach(e=>{if(e.pos&&e.pos.p)s.add(rk(e.pos.p))});return [...s].filter(k=>!CITY[k]&&k!=hk)}
+function cityKeys(){const s=new Set();EV.forEach(e=>{if(e.pos&&e.pos.p)s.add(rk(e.pos.p))});return [...s].filter(k=>!CITY[k])}
 let CBUSY=false;function findCities(){if(CBUSY)return;const K=cityKeys();if(!K.length){$("cst").textContent="all places have a name";return}CBUSY=true;let i=0;
  (function next(){if(i>=K.length){CBUSY=false;$("cst").textContent="done: "+K.length+" places named";draw();return}const k=K[i++],[la,lo]=k.split(",");$("cst").textContent="asking OpenStreetMap "+i+" / "+K.length+" ...";
   fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=15&addressdetails=1&lat="+la+"&lon="+lo,{headers:{"Accept-Language":navigator.language||"en"}}).then(r=>r.json()).then(j=>{
