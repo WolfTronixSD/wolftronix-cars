@@ -146,6 +146,7 @@ a{color:var(--warn)}
    <div class="t"><span>Best 0-60</span><b id="tBest">-</b></div>
    <div class="t"><span>Best score this week</span><b id="tScore">-</b><small id="tScoreS" style="color:var(--mut)"></small></div>
   </div>
+  <div id="comm" style="background:var(--card);border-radius:14px;padding:12px;border-left:6px solid var(--warn,#ffd400)" hidden></div>
   <button id="bShare">Make a share card</button>
   <div id="shareOut"></div>
   <table><thead><tr><th>Start - end</th><th>Miles</th><th>Time</th><th>Avg / top</th><th>Score</th></tr></thead><tbody id="tRows"></tbody></table>
@@ -268,7 +269,8 @@ function spikeFix(p){if(p.s==null)return p;const now=Date.now(),dt=Math.max(1,(n
   SF.held=0;SF.hp=null;SF.s=p.s;SF.t=now;return p}
 function show(p){
   p=spikeFix(p);const now=Date.now();lastP=p;
-  if(p.la!=null&&p.fx>=2&&(!show.sv||now-show.sv>10000)){show.sv=now;LS.set("cb_car",{la:p.la,lo:p.lo,t:now})}   // find my car: the last spot
+  if(p.la!=null&&p.fx>=2&&(!show.sv||now-show.sv>10000)){show.sv=now;LS.set("cb_car",{la:p.la,lo:p.lo,t:now})}
+  if(p.la!=null&&p.fx>=2&&D.trip){if(!D.trip.a)D.trip.a=[p.la,p.lo];D.trip.b=[p.la,p.lo]}   // find my car: the last spot
   // rate over the last ~2 s: a notification and a read of the same packet used to give 0 bytes/s, so the box
   // flipped to "No data from the GPS" every few seconds
   RW=RW.filter(r=>now-r.t<6000);if(!RW.length||RW[RW.length-1].by!==p.by||RW[RW.length-1].up!==p.up)RW.push({t:now,by:p.by,ok:p.ok,up:p.up});
@@ -499,7 +501,7 @@ function renderDrive(){
   $("dV12").textContent=p.v12!=null?p.v12.toFixed(1):"-";$("dV12").style.color=p.v12!=null&&p.v12<11.9?"var(--bad)":(p.v12>=13.2?"var(--ok)":"")}
 function endTrip(){
   const p=D.p;if(!D.trip||!p)return;const mi=Math.max(0,((p.d||0)-D.d0)/1609),dur=Math.max(0,(p.up||0)-D.up0);
-  if(mi>=0.1){const L=LS.get("cb_trips",[]),T=D.trip;L.push({s:T.start,e:Date.now(),mi:+mi.toFixed(2),dur:dur,top:Math.round(T.top),hb:T.hb||0,ha:T.ha||0,ov:Math.round(T.ov||0),sc:score(T)});LS.set("cb_trips",L.slice(-300))}
+  if(mi>=0.1){const L=LS.get("cb_trips",[]),T=D.trip;L.push({s:T.start,e:Date.now(),mi:+mi.toFixed(2),dur:dur,top:Math.round(T.top),hb:T.hb||0,ha:T.ha||0,ov:Math.round(T.ov||0),sc:score(T),a:T.a,b:T.b});LS.set("cb_trips",L.slice(-300))}
   D.trip=null}
 window.addEventListener("pagehide",endTrip);
 // 100 = smooth: -6 per hard braking, -4 per hard acceleration, -1 per 30 s over the alert speed (or 80 mph), at most -20 for speed
@@ -520,12 +522,20 @@ $("bFind").onclick=()=>{const el=$("fmc");el.hidden=!el.hidden;if(el.hidden){if(
   if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)DeviceOrientationEvent.requestPermission().then(r=>{if(r=="granted")addEventListener("deviceorientation",og)}).catch(()=>{});
   else{addEventListener("deviceorientationabsolute",og);addEventListener("deviceorientation",og)}};
 $("fX").onclick=()=>$("bFind").click();
+// commute card: the last trip against your other trips between the same two spots (about 1 km)
+function ck2(c){return c?c[0].toFixed(2)+","+c[1].toFixed(2):null}
+function commute(L){const el=$("comm");const T=L.filter(t=>t.a&&t.b&&t.mi>=0.5);if(!T.length){el.hidden=true;return}const last=T[T.length-1],ka=ck2(last.a),kb=ck2(last.b);if(ka==kb){el.hidden=true;return}
+  const ends={};T.forEach(t=>{const k=ck2(t.b);ends[k]=(ends[k]||0)+1});const home=Object.keys(ends).sort((a,b)=>ends[b]-ends[a])[0],nm=k=>k==home&&ends[k]>=3?"Home":"spot "+k;
+  const S=T.filter(t=>ck2(t.a)==ka&&ck2(t.b)==kb);if(S.length<2){el.hidden=false;el.innerHTML="<b>Commute</b><br><span style='color:var(--mut)'>"+nm(ka)+" &rarr; "+nm(kb)+": first time on this route; drive it again to compare.</span>";return}
+  const du=S.map(t=>t.dur),avg=du.reduce((a,b)=>a+b,0)/du.length,best=Math.min(...du),df=last.dur-avg,unit=KMH?"km":"mi",dist=m=>KMH?m*1.609:m;
+  el.hidden=false;el.innerHTML="<b>Commute</b> <span style='color:var(--mut)'>"+nm(ka)+" &rarr; "+nm(kb)+"</span><div style='display:flex;gap:16px;flex-wrap:wrap;margin-top:6px'>"
+   +[["Last",Math.round(last.dur/60)+" min"],["Average",Math.round(avg/60)+" min"],["Best",Math.round(best/60)+" min"],["Trips",S.length],["vs average","<span style='color:"+(df<=0?"var(--ok)":"var(--bad)")+"'>"+(df<=0?"":"+")+Math.round(df/60)+" min</span>"],["Distance",dist(S.reduce((a,t)=>a+t.mi,0)/S.length).toFixed(1)+" "+unit]].map(x=>"<div><span style='color:var(--mut);font-size:12px'>"+x[0]+"</span><br><b style='font-size:20px'>"+x[1]+"</b></div>").join("")+"</div>"}
 function score(T){return Math.max(0,Math.round(100-6*(T.hb||0)-4*(T.ha||0)-Math.min(20,(T.ov||0)/30)))}
 function scol(v){return v>=90?"var(--ok)":v>=75?"var(--warn)":"var(--bad)"}
 function renderToday(){
   const L=LS.get("cb_trips",[]),d0=new Date();d0.setHours(0,0,0,0);const w0=d0.getTime()-6*864e5;
-  if(D.trip&&D.p){const mi=Math.max(0,((D.p.d||0)-D.d0)/1609);if(mi>=0.1)L.push({s:D.trip.start,e:Date.now(),mi:+mi.toFixed(2),dur:Math.max(0,(D.p.up||0)-D.up0),top:Math.round(D.trip.top),hb:D.trip.hb||0,ha:D.trip.ha||0,sc:score(D.trip),live:1})}
-  const T=L.filter(t=>t.s>=d0.getTime()),W=L.filter(t=>t.s>=w0);
+  if(D.trip&&D.p){const mi=Math.max(0,((D.p.d||0)-D.d0)/1609);if(mi>=0.1)L.push({s:D.trip.start,e:Date.now(),mi:+mi.toFixed(2),dur:Math.max(0,(D.p.up||0)-D.up0),top:Math.round(D.trip.top),hb:D.trip.hb||0,ha:D.trip.ha||0,sc:score(D.trip),a:D.trip.a,b:D.trip.b,live:1})}
+  const T=L.filter(t=>t.s>=d0.getTime()),W=L.filter(t=>t.s>=w0);commute(L);
   const sum=(a,k)=>a.reduce((x,t)=>x+t[k],0),hm=d=>new Date(d).toTimeString().slice(0,5),unit=KMH?"km":"mi",dist=m=>KMH?m*1.609:m;
   $("tMi").textContent=dist(sum(T,"mi")).toFixed(1)+" "+unit;$("tDur").textContent=Math.round(sum(T,"dur")/60)+" min";
   $("tN").textContent=T.length;$("tTop").textContent=T.length?Math.round(cv(Math.max(...T.map(t=>t.top))))+" "+U():"-";
