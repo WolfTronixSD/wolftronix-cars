@@ -54,7 +54,7 @@ td.n,th.n{text-align:right}tr:hover td{background:#ffffff08}
 <div class="card" style="border-color:var(--org)"><h2>Unusual days</h2><div class="sub">Days that stand out against your normal day: knocks at night, alarms, unknown close devices, 12 V dips. Tap a day for its report.</div><div class="ws" id="odd"></div></div>
 <div class="card" style="border-color:var(--blu)"><h2>Summary <button id="bPrint">print / PDF</button></h2><div class="kp" id="sum"></div><div class="sub" id="sumx" style="margin-top:8px"></div></div>
 <div class="g2">
- <div class="card"><h2>Day report <input type="date" id="dDay"></h2><div id="dRep" class="sub" style="font-size:14px;color:var(--tx)"></div></div>
+ <div class="card"><h2>Day report <input type="date" id="dDay"> compare <input type="date" id="dDay2"></h2><div id="dRep" class="sub" style="font-size:14px;color:var(--tx)"></div></div>
  <div class="card"><h2>This week vs last week <button id="bWk">weekly picture</button></h2><div class="ws" id="wk"></div></div>
 </div>
 <div class="card" style="border-color:var(--grn)"><h2>Route archive <button id="bTrk">load routes from the laptop</button></h2><div class="sub" id="rax">Every route point the laptop monitor saved (the garage screen keeps only ~6 h of driving). Works on the laptop that runs the monitor. Pick a trip to see its route.</div>
@@ -164,8 +164,15 @@ function evTip(e){return "<b>"+ft(e.t)+"</b> "+esc(e.car)+" &middot; "+esc(e.k)+
 function whereSum(A){const W={};A.forEach(e=>{const w=where(e);if(w&&w!="driving")W[w]=(W[w]||0)+1});const k=Object.keys(W).sort((a,b)=>W[b]-W[a]);
  const nt=Object.values(TRP).reduce((a,L)=>a+L.length,0);$("whx").innerHTML=!nt?"No trip positions in the loaded files yet: export the log again from the Cars page (exports now carry the trips), or use the laptop archive.":
   "Events by place: "+k.slice(0,8).map(x=>"<b>"+esc(x)+"</b> "+W[x]).join(" &middot; ")+(k.length>8?" &middot; ...":"")+(cityKeys().length?" &middot; "+cityKeys().length+" place(s) without a name yet":"")}
-function dayRep(){const v=$("dDay").value;if(!v){$("dRep").innerHTML="Pick a day.";return}const t0=new Date(v+"T00:00").getTime()/1000,t1=t0+86400,A=EV.filter(e=>e.t>=t0&&e.t<t1&&(!F.car||e.car==F.car));
- if(!A.length){$("dRep").innerHTML="Nothing logged on "+v+".";return}const tr=A.filter(e=>e.k=="trip"),kn=A.filter(e=>e.k.startsWith("shock")),al=A.filter(e=>e.g=="alarm"),dr=A.filter(e=>e.k=="drop"),sc=A.filter(e=>e.k=="scan"),hm=A.filter(e=>e.k=="home");
+function dayRep(){const a=$("dDay").value,b=$("dDay2").value;if(!a){$("dRep").innerHTML="Pick a day.";return}
+ if(!b){$("dRep").innerHTML=dayHtml(a);return}const A=dayNum(a),B=dayNum(b),R=[["Events","ev"],["Trips","tr"],["Miles","mi",1],["Knocks","kn"],["Strongest knock (g)","pk",2],["Alarms","al"],["12 V dips","dr"],["Scans","sc"],["Unknown close devices","un"]];
+ $("dRep").innerHTML="<div class=g2 style='gap:10px'><div>"+dayHtml(a)+"</div><div>"+dayHtml(b)+"</div></div><table style='margin-top:8px'><tr><th></th><th class=n>"+a.slice(5)+"</th><th class=n>"+b.slice(5)+"</th></tr>"+R.map(([n,k,m])=>{const x=A[k],y=B[k],f=v=>m==1?v.toFixed(1):m==2?v.toFixed(2):v;
+  return "<tr><td>"+n+"</td><td class=n"+(x>y?" style='color:#ffd400'":"")+">"+f(x)+"</td><td class=n"+(y>x?" style='color:#ffd400'":"")+">"+f(y)+"</td></tr>"}).join("")+"</table>"}
+function dayNum(v){const t0=new Date(v+"T00:00").getTime()/1000,t1=t0+86400,A=EV.filter(e=>e.t>=t0&&e.t<t1&&(!F.car||e.car==F.car)),kn=A.filter(e=>e.k.startsWith("shock")),TD=Object.keys(TRP).filter(c=>!F.car||c==F.car).flatMap(c=>TRP[c]).filter(x=>x.t>=t0&&x.t<t1),u=new Set();
+ A.filter(e=>e.k=="scan").forEach(e=>(e.btl||[]).forEach(i=>{if(i[0]!="?"&&!KN[i[0]]&&i[1]>=-55)u.add(i[0])}));const tr=TD.length?TD:A.filter(e=>e.k=="trip");
+ return {ev:A.length,tr:tr.length,mi:TD.length?TD.reduce((s,x)=>s+x.d,0)/1609.34:tr.reduce((s,e)=>s+(e.mi||0),0),kn:kn.length,pk:kn.length?Math.max(...kn.map(e=>e.v||0)):0,al:A.filter(e=>e.g=="alarm").length,dr:A.filter(e=>e.k=="drop").length,sc:A.filter(e=>e.k=="scan").length,un:u.size}}
+function dayHtml(v){const t0=new Date(v+"T00:00").getTime()/1000,t1=t0+86400,A=EV.filter(e=>e.t>=t0&&e.t<t1&&(!F.car||e.car==F.car));
+ if(!A.length)return "Nothing logged on "+v+".";const tr=A.filter(e=>e.k=="trip"),kn=A.filter(e=>e.k.startsWith("shock")),al=A.filter(e=>e.g=="alarm"),dr=A.filter(e=>e.k=="drop"),sc=A.filter(e=>e.k=="scan"),hm=A.filter(e=>e.k=="home");
  const pk=kn.reduce((a,e)=>e.v>(a?a.v:-1)?e:a,null),o=[];o.push("<b>"+new Date(t0*1000).toLocaleDateString([], {weekday:"long",month:"short",day:"numeric"})+"</b>: "+A.length+" events.");
  const TD=Object.keys(TRP).filter(c=>!F.car||c==F.car).flatMap(c=>TRP[c]).filter(x=>x.t>=t0&&x.t<t1).sort((a,b)=>a.t-b.t);
  if(TD.length)o.push("&#x1F697; "+TD.length+" trip"+(TD.length>1?"s":"")+", "+(TD.reduce((a,x)=>a+x.d,0)/1609.34).toFixed(1)+" mi: "+TD.map(x=>ft(x.t).slice(6)+"-"+ft(x.t+x.dur).slice(6)+" "+(x.d/1609.34).toFixed(1)+" mi"+(CITY[rk(x.b)]?" to "+esc(CITY[rk(x.b)]):"")).join(", ")+".");
@@ -175,7 +182,7 @@ function dayRep(){const v=$("dDay").value;if(!v){$("dRep").innerHTML="Pick a day
  if(al.length)o.push("&#x1F6A8; "+al.length+" alarm"+(al.length>1?"s":"")+": "+al.slice(0,4).map(e=>ft(e.t).slice(6)+" "+esc(e.x)).join("; ")+(al.length>4?" ...":"")+".");
  if(dr.length)o.push("&#x1F50B; "+dr.length+" 12 V dip"+(dr.length>1?"s":"")+" (doors / light).");
  if(sc.length){const ids=new Set();sc.forEach(e=>(e.btl||[]).forEach(i=>{if(!KN[i[0]]&&i[0]!="?")ids.add(i[0])}));o.push("&#x1F4E1; "+sc.length+" scan"+(sc.length>1?"s":"")+", "+ids.size+" unnamed Bluetooth id"+(ids.size==1?"":"s")+" close by.")}
- $("dRep").innerHTML=o.join("<br>")}
+ return o.join("<br>")}
 function weekCmp(){const end=EV.length?EV[EV.length-1].t:0,d=new Date(end*1000);d.setHours(0,0,0,0);const w0=d.getTime()/1000-((d.getDay()+6)%7)*86400,R=[[w0,w0+7*86400],[w0-7*86400,w0]];
  const st=R.map(([a,b])=>{const A=EV.filter(e=>e.t>=a&&e.t<b&&(!F.car||e.car==F.car)),tr=A.filter(e=>e.k=="trip"),kn=A.filter(e=>e.k.startsWith("shock")),sc=A.filter(e=>e.k=="scan");
   return {ev:A.length,al:A.filter(e=>e.g=="alarm").length,kn:kn.length,pk:kn.length?Math.max(...kn.map(e=>e.v||0)):0,tr:tr.length,mi:tr.reduce((x,e)=>x+(e.mi||0),0),aw:A.filter(e=>e.k=="home").reduce((x,e)=>x+(e.gone||0),0),dr:A.filter(e=>e.k=="drop").length,bt:avg(sc.map(e=>e.bt))}});
@@ -302,7 +309,7 @@ $("bWk").onclick=()=>{if(!EV.length)return;const end=EV[EV.length-1].t,d=new Dat
  const h=new Array(7).fill(0);A.filter(e=>e.g!="scan"&&e.g!="sys").forEach(e=>h[(new Date(e.t*1000).getDay()+6)%7]++);const mx=Math.max(1,...h);g.fillStyle="#9aa7b8";g.font="600 28px system-ui";g.fillText("Events per day",60,1100);
  "MTWTFSS".split("").forEach((dn,i)=>{const bh=h[i]/mx*140;g.fillStyle="#4db8ff";g.fillRect(60+i*140,1260-bh,100,bh||2);g.fillStyle="#cfd5dd";g.fillText(dn+" "+h[i],80+i*140,1300)});
  g.fillStyle="#9aa7b8";g.font="24px system-ui";g.fillText("WolfTronix car log analyzer",60,1335);
- c.toBlob(bl=>{const f=new File([bl],"week-"+fd(a)+".png",{type:"image/png"});if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:"Week in review"}).catch(()=>{});else dl(f.name,bl,"image/png")},"image/png")};$("dDay").onchange=()=>dayRep();
+ c.toBlob(bl=>{const f=new File([bl],"week-"+fd(a)+".png",{type:"image/png"});if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:"Week in review"}).catch(()=>{});else dl(f.name,bl,"image/png")},"image/png")};$("dDay").onchange=()=>dayRep();$("dDay2").onchange=()=>dayRep();
 $("bHide").onclick=()=>{HIDEK=!HIDEK;$("bHide").classList.toggle("on",HIDEK);draw()};
 $("bCsv").onclick=()=>dl("wolftronix-events.csv","time,car,group,kind,value,where,lat,lon,text\n"+sel().map(e=>[fd(e.t)+" "+ft(e.t).slice(6),e.car,G[e.g][0],e.k,e.v==null?"":e.v,where(e),e.pos&&e.pos.p?e.pos.p[0]:"",e.pos&&e.pos.p?e.pos.p[1]:"",e.x].map(csvq).join(",")).join("\n")+"\n","text/csv");
 $("fCar").onchange=e=>{F.car=e.target.value;draw()};$("fQ").oninput=e=>{F.q=e.target.value.trim();draw()};
