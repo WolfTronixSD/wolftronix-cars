@@ -137,11 +137,12 @@ a{color:var(--warn)}
    <div class="t"><span>Top today</span><b id="tTop">-</b></div>
    <div class="t"><span>This week</span><b id="wMi">-</b></div>
    <div class="t"><span>Best 0-60</span><b id="tBest">-</b></div>
+   <div class="t"><span>Best score this week</span><b id="tScore">-</b><small id="tScoreS" style="color:var(--mut)"></small></div>
   </div>
   <button id="bShare">Make a share card</button>
   <div id="shareOut"></div>
-  <table><thead><tr><th>Start - end</th><th>Miles</th><th>Time</th><th>Avg / top</th></tr></thead><tbody id="tRows"></tbody></table>
-  <div id="help">Trips seen by this phone (while connected). The full history of every drive, also without the phone, is on the Garage Cars page (cyd.local/cars, Trips).</div>
+  <table><thead><tr><th>Start - end</th><th>Miles</th><th>Time</th><th>Avg / top</th><th>Score</th></tr></thead><tbody id="tRows"></tbody></table>
+  <div id="help">Trips seen by this phone (while connected). Score: 100 = smooth; each hard braking (B) costs 6, each hard acceleration (A) 4, time over the alert speed (or 80 mph) up to 20. It comes from GPS speed once a second, so it is a rough guide. The full history of every drive, also without the phone, is on the Garage Cars page (cyd.local/cars, Trips).</div>
  </div>
 </section>
 <section class="pane" id="p_gps" hidden>
@@ -331,8 +332,14 @@ const U=()=>KMH?"km/h":"mph",cv=mph=>KMH?mph*1.609:mph;
 $("bUnit").textContent=KMH?"mph":"km/h";$("alertU").textContent=U();$("alertV").value=LS.get("cb_alert",0);
 $("bUnit").onclick=()=>{KMH=!KMH;LS.set("cb_kmh",KMH);$("bUnit").textContent=KMH?"mph":"km/h";$("alertU").textContent=U();renderDrive()};
 $("bHud").onclick=()=>{HUD=!HUD;$("drv").classList.toggle("hud",HUD);$("bHud").classList.toggle("on",HUD)};
-$("bRed").onclick=()=>{RED=!RED;LS.set("cb_red",RED);$("drv").classList.toggle("red",RED);$("bRed").classList.toggle("on",RED)};
-$("drv").classList.toggle("red",RED);$("bRed").classList.toggle("on",RED);
+let REDM=LS.get("cb_redm",RED?"on":"auto");   // night red: auto / on / off
+function sunUp(lat,lon,d){const r=Math.PI/180,n=d.getTime()/864e5-10957.5,L=(280.46+.9856474*n)%360,g=(357.528+.9856003*n)*r,lam=(L+1.915*Math.sin(g)+.02*Math.sin(2*g))*r,eps=(23.439-4e-7*n)*r,
+  dec=Math.asin(Math.sin(eps)*Math.sin(lam)),ra=Math.atan2(Math.cos(eps)*Math.sin(lam),Math.cos(lam)),gm=(280.46061837+360.98564736629*n)%360,ha=(gm+lon)*r-ra;
+  return Math.asin(Math.sin(lat*r)*Math.sin(dec)+Math.cos(lat*r)*Math.cos(dec)*Math.cos(ha))/r>-4}
+function nightNow(){const p=D.p||{},d=new Date();if(p.la!=null)return !sunUp(p.la,p.lo,d);const h=d.getHours();return h>=18||h<7}
+function applyRed(){RED=REDM=="on"||(REDM=="auto"&&nightNow());$("drv").classList.toggle("red",RED);$("bRed").classList.toggle("on",RED);$("bRed").textContent="Night red: "+REDM}
+$("bRed").onclick=()=>{REDM={auto:"on",on:"off",off:"auto"}[REDM];LS.set("cb_redm",REDM);applyRed()};
+applyRed();setInterval(applyRed,60000);
 $("bFull").onclick=()=>{const e=$("p_drive");const f=e.requestFullscreen||e.webkitRequestFullscreen;if(f)f.call(e)};
 $("bReset").onclick=()=>{endTrip();D.top=0;D.t0=null;D.r060=null;D.rQm=null;renderDrive()};
 $("alertV").onchange=()=>LS.set("cb_alert",+$("alertV").value||0);
@@ -453,6 +460,9 @@ function driveUpdate(p){
   if(mph!=null){
     D.top=Math.max(D.top,mph);if(D.trip)D.trip.top=Math.max(D.trip.top,mph);
     if(D.lastS!=null&&D.lastT){const dt=(now-D.lastT)/1000;if(dt>0&&dt<4)D.g=((mph-D.lastS)*0.44704/dt)/9.81}
+    if(D.trip){const T=D.trip;T.hb=T.hb||0;T.ha=T.ha||0;T.ov=T.ov||0;          // drive score counters
+      if(now-(T.evT||0)>3000){if(D.g<=-0.35){T.hb++;T.evT=now;toast("Hard braking")}else if(D.g>=0.30){T.ha++;T.evT=now}}
+      const lim=(+$("alertV").value||0)||(KMH?130:80);if(cv(mph)>lim&&T.lt)T.ov+=Math.min(3,(now-T.lt)/1000);T.lt=now}
     if(mph<2){D.launch={t:now,dist:0,done60:false,doneQm:false,prevS:mph,prevT:now}}   // armed at a stop
     else if(D.launch){const L=D.launch,dt=(now-L.prevT)/1000;L.dist+=((mph+L.prevS)/2)*0.44704*dt;
       if(!L.done60&&mph>=60){const f=(60-L.prevS)/Math.max(.01,mph-L.prevS),tt=(L.prevT+f*(now-L.prevT)-L.t)/1000;L.done60=true;D.r060=tt;if(!D.best060||tt<D.best060){D.best060=tt;LS.set("cb_b060",tt)}}
@@ -481,18 +491,22 @@ function renderDrive(){
   $("dV12").textContent=p.v12!=null?p.v12.toFixed(1):"-";$("dV12").style.color=p.v12!=null&&p.v12<11.9?"var(--bad)":(p.v12>=13.2?"var(--ok)":"")}
 function endTrip(){
   const p=D.p;if(!D.trip||!p)return;const mi=Math.max(0,((p.d||0)-D.d0)/1609),dur=Math.max(0,(p.up||0)-D.up0);
-  if(mi>=0.1){const L=LS.get("cb_trips",[]);L.push({s:D.trip.start,e:Date.now(),mi:+mi.toFixed(2),dur:dur,top:Math.round(D.trip.top)});LS.set("cb_trips",L.slice(-300))}
+  if(mi>=0.1){const L=LS.get("cb_trips",[]),T=D.trip;L.push({s:T.start,e:Date.now(),mi:+mi.toFixed(2),dur:dur,top:Math.round(T.top),hb:T.hb||0,ha:T.ha||0,ov:Math.round(T.ov||0),sc:score(T)});LS.set("cb_trips",L.slice(-300))}
   D.trip=null}
 window.addEventListener("pagehide",endTrip);
+// 100 = smooth: -6 per hard braking, -4 per hard acceleration, -1 per 30 s over the alert speed (or 80 mph), at most -20 for speed
+function score(T){return Math.max(0,Math.round(100-6*(T.hb||0)-4*(T.ha||0)-Math.min(20,(T.ov||0)/30)))}
+function scol(v){return v>=90?"var(--ok)":v>=75?"var(--warn)":"var(--bad)"}
 function renderToday(){
   const L=LS.get("cb_trips",[]),d0=new Date();d0.setHours(0,0,0,0);const w0=d0.getTime()-6*864e5;
-  if(D.trip&&D.p){const mi=Math.max(0,((D.p.d||0)-D.d0)/1609);if(mi>=0.1)L.push({s:D.trip.start,e:Date.now(),mi:+mi.toFixed(2),dur:Math.max(0,(D.p.up||0)-D.up0),top:Math.round(D.trip.top),live:1})}
+  if(D.trip&&D.p){const mi=Math.max(0,((D.p.d||0)-D.d0)/1609);if(mi>=0.1)L.push({s:D.trip.start,e:Date.now(),mi:+mi.toFixed(2),dur:Math.max(0,(D.p.up||0)-D.up0),top:Math.round(D.trip.top),hb:D.trip.hb||0,ha:D.trip.ha||0,sc:score(D.trip),live:1})}
   const T=L.filter(t=>t.s>=d0.getTime()),W=L.filter(t=>t.s>=w0);
   const sum=(a,k)=>a.reduce((x,t)=>x+t[k],0),hm=d=>new Date(d).toTimeString().slice(0,5),unit=KMH?"km":"mi",dist=m=>KMH?m*1.609:m;
   $("tMi").textContent=dist(sum(T,"mi")).toFixed(1)+" "+unit;$("tDur").textContent=Math.round(sum(T,"dur")/60)+" min";
   $("tN").textContent=T.length;$("tTop").textContent=T.length?Math.round(cv(Math.max(...T.map(t=>t.top))))+" "+U():"-";
-  $("wMi").textContent=dist(sum(W,"mi")).toFixed(0)+" "+unit;$("tBest").textContent=D.best060?D.best060.toFixed(1)+" s":"-";
-  $("tRows").innerHTML=T.slice().reverse().map(t=>"<tr><td>"+hm(t.s)+" - "+(t.live?"now":hm(t.e))+"</td><td>"+dist(t.mi).toFixed(1)+"</td><td>"+Math.round(t.dur/60)+" min</td><td>"+(t.dur>30?Math.round(cv(t.mi/(t.dur/3600))):"-")+" / "+Math.round(cv(t.top))+"</td></tr>").join("")||'<tr><td colspan="4" style="color:var(--mut)">No trips today yet.</td></tr>'}
+  $("wMi").textContent=dist(sum(W,"mi")).toFixed(0)+" "+unit;
+  const WS=W.filter(t=>t.sc!=null&&t.mi>=1),bw=WS.length?WS.reduce((a,t)=>t.sc>a.sc?t:a):null;$("tScore").innerHTML=bw?"<span style='color:"+scol(bw.sc)+"'>"+bw.sc+"</span>":"-";$("tScoreS").textContent=bw?new Date(bw.s).toLocaleDateString([], {weekday:"short"})+" "+hm(bw.s)+", "+dist(bw.mi).toFixed(1)+" "+unit:"trips over 1 mi";$("tBest").textContent=D.best060?D.best060.toFixed(1)+" s":"-";
+  $("tRows").innerHTML=T.slice().reverse().map(t=>"<tr><td>"+hm(t.s)+" - "+(t.live?"now":hm(t.e))+"</td><td>"+dist(t.mi).toFixed(1)+"</td><td>"+Math.round(t.dur/60)+" min</td><td>"+(t.dur>30?Math.round(cv(t.mi/(t.dur/3600))):"-")+" / "+Math.round(cv(t.top))+"</td><td>"+(t.sc!=null?"<b style='color:"+scol(t.sc)+"'>"+t.sc+"</b><small style='color:var(--mut)'> "+(t.hb||0)+"B "+(t.ha||0)+"A</small>":"-")+"</td></tr>").join("")||'<tr><td colspan="5" style="color:var(--mut)">No trips today yet.</td></tr>'}
 drawGauge(null);
 /* ---------- extra cockpit: shift LEDs, speed trace, live route, compass, peak g, launch tree, voice, themes ---------- */
 const X={hist:[],route:[],peakG:0,voice:LS.get("cb_voice",false),theme:LS.get("cb_theme","red"),tree:null};
