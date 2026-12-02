@@ -117,10 +117,12 @@ function addText(txt){let n=0;txt.split(/\r?\n/).forEach(l=>{l=l.trim();if(!l||l
 // T|car-Wolf|t,dur,m,maxkmh,moving_s,v0,v1,lat0,lon0,lat1,lon1 (t since 2000)
 function ptrip(l){const p=l.split("|");if(p.length<3)return null;const f=p[2].split(",");if(f.length<11||!(+f[0]>0))return null;
  return {car:p[1].replace(/^car-/,""),t:+f[0]+E2000,dur:+f[1],d:+f[2],a:[+f[7],+f[8]],b:[+f[9],+f[10]]}}
-let TRP={},CITY={};try{CITY=JSON.parse(localStorage.getItem("wt_city")||"{}")}catch(e){}
+let TRP={},CITY={};try{CITY=JSON.parse(localStorage.getItem("wt_city2")||"{}")}catch(e){}
+// the part of a big city (Carmel Mountain Ranch, not San Diego), else the town (Escondido)
+function nb(a){const town=a.city||a.town||a.village||a.hamlet||"",part=a.suburb||a.quarter||a.city_district||"";return part&&part!=town?part:(town||a.county||"")}
 function posAt(car,t){const L=TRP[car];if(!L||!L.length)return null;let prev=null;for(const x of L){if(t>=x.t&&t<=x.t+x.dur)return {drv:1};if(x.t+x.dur<=t)prev=x;else{return prev?{p:prev.b}:{p:x.a}}}return prev?{p:prev.b}:null}
 function rk(p){return p[0].toFixed(2)+","+p[1].toFixed(2)}
-function where(e){const w=e.pos;if(!w)return "";if(w.drv)return "driving";const k=rk(w.p);return CITY[k]||k}
+function where(e){const w=e.pos;if(!w)return "";if(w.drv)return "driving";const h=home();if(h&&rk(w.p)==rk(h))return "Home";const k=rk(w.p);return CITY[k]||k}
 function rebuild(){TRP={};[...LINES].filter(l=>l.startsWith("T|")).map(ptrip).filter(Boolean).forEach(x=>{(TRP[x.car]=TRP[x.car]||[]).push(x)});
  Object.values(TRP).forEach(L=>{L.sort((a,b)=>a.t-b.t);for(let i=L.length-1;i>0;i--)if(L[i].t==L[i-1].t)L.splice(i,1)});
  EV=[...LINES].filter(l=>!l.startsWith("T|")).map(parse).filter(Boolean).sort((a,b)=>a.t-b.t);EV.forEach(e=>e.pos=posAt(e.car,e.t));CARS={};EV.forEach(e=>CARS[e.car]=(CARS[e.car]||0)+1);
@@ -132,11 +134,11 @@ function rebuild(){TRP={};[...LINES].filter(l=>l.startsWith("T|")).map(ptrip).fi
  $("fG").querySelectorAll("button").forEach(b=>b.onclick=()=>{const g=b.dataset.g;F.g.has(g)?F.g.delete(g):F.g.add(g);rebuild()});draw()}
 function sel(){const q=F.q.toLowerCase();return EV.filter(e=>(!F.car||e.car==F.car)&&(F.a==null||e.t>=F.a)&&(F.b==null||e.t<F.b)&&F.g.has(e.g)&&(!q||(e.x+" "+e.k+" "+e.car).toLowerCase().includes(q)))}
 function selAll(){return EV.filter(e=>(!F.car||e.car==F.car)&&(F.a==null||e.t>=F.a)&&(F.b==null||e.t<F.b))}
-function cityKeys(){const s=new Set();EV.forEach(e=>{if(e.pos&&e.pos.p)s.add(rk(e.pos.p))});return [...s].filter(k=>!CITY[k])}
+function cityKeys(){const s=new Set(),h=home(),hk=h&&rk(h);EV.forEach(e=>{if(e.pos&&e.pos.p)s.add(rk(e.pos.p))});return [...s].filter(k=>!CITY[k]&&k!=hk)}
 let CBUSY=false;function findCities(){if(CBUSY)return;const K=cityKeys();if(!K.length){$("cst").textContent="all places have a name";return}CBUSY=true;let i=0;
  (function next(){if(i>=K.length){CBUSY=false;$("cst").textContent="done: "+K.length+" places named";draw();return}const k=K[i++],[la,lo]=k.split(",");$("cst").textContent="asking OpenStreetMap "+i+" / "+K.length+" ...";
-  fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=12&addressdetails=1&lat="+la+"&lon="+lo,{headers:{"Accept-Language":navigator.language||"en"}}).then(r=>r.json()).then(j=>{const a=j.address||{};
-   CITY[k]=a.city||a.town||a.village||a.suburb||a.hamlet||a.county||(j.name||k);try{localStorage.setItem("wt_city",JSON.stringify(CITY))}catch(e){}}).catch(()=>{}).then(()=>setTimeout(next,1200))})()}
+  fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=15&addressdetails=1&lat="+la+"&lon="+lo,{headers:{"Accept-Language":navigator.language||"en"}}).then(r=>r.json()).then(j=>{
+   CITY[k]=nb(j.address||{})||j.name||k;try{localStorage.setItem("wt_city2",JSON.stringify(CITY))}catch(e){}}).catch(()=>{}).then(()=>setTimeout(next,1200))})()}
 function sunEl(lat,lon,t){const r=Math.PI/180,n=t/86400-10957.5,L=(280.46+.9856474*n)%360,g=(357.528+.9856003*n)*r,lam=(L+1.915*Math.sin(g)+.02*Math.sin(2*g))*r,eps=(23.439-4e-7*n)*r,
  dec=Math.asin(Math.sin(eps)*Math.sin(lam)),ra=Math.atan2(Math.cos(eps)*Math.sin(lam),Math.cos(lam)),gm=(280.46061837+360.98564736629*n)%360,ha=(gm+lon)*r-ra;
  return Math.asin(Math.sin(lat*r)*Math.sin(dec)+Math.cos(lat*r)*Math.cos(dec)*Math.cos(ha))/r}
