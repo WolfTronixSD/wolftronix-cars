@@ -54,7 +54,7 @@ td.n,th.n{text-align:right}tr:hover td{background:#ffffff08}
  <div class="card"><h2>Day report <input type="date" id="dDay"></h2><div id="dRep" class="sub" style="font-size:14px;color:var(--tx)"></div></div>
  <div class="card"><h2>This week vs last week</h2><div class="ws" id="wk"></div></div>
 </div>
-<div class="card"><h2>Map: where knocks and alarms happened</h2><div id="amap" style="height:380px;border-radius:10px;background:#0d0f14"></div><div class="sub" id="amx">Each dot is a knock, alarm, tilt or 12 V dip at the place the car was parked. Map needs internet (OpenStreetMap).</div></div>
+<div class="card"><h2>Map: where knocks and alarms happened</h2><div id="amap" style="height:380px;border-radius:10px;background:#0d0f14"></div><div class="sub" id="amx">Knocks, alarms, tilts and 12 V dips at the place the car was parked. Map needs internet (OpenStreetMap).</div></div>
 <div class="card"><h2>Events per day</h2><canvas id="cDay" height="230"></canvas><div class="sub">Stacked by group. Tap a bar to filter that day.</div></div>
 <div class="g2">
  <div class="card"><h2>When: weekday x hour</h2><canvas id="cHeat" height="250"></canvas><div class="sub">Darker = more events in that hour (all selected groups).</div></div>
@@ -169,10 +169,14 @@ function weekCmp(){const end=EV.length?EV[EV.length-1].t:0,d=new Date(end*1000);
 let AM=null;function leafJs(){if(window.L&&window.L.map)return Promise.resolve();return new Promise((ok,no)=>{const c=document.createElement("link");c.rel="stylesheet";c.href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";document.head.appendChild(c);
  const j=document.createElement("script");j.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";j.onload=ok;j.onerror=no;document.head.appendChild(j)})}
 function amap(A){const P=A.filter(e=>e.pos&&e.pos.p&&(e.g=="alarm"||e.g=="knock"));if(!P.length){if(AM){AM.remove();AM=null}$("amap").innerHTML="<div class=sub style='padding:12px'>No knocks with a known place in this selection (needs trips in the export).</div>";return}
- leafJs().then(()=>{if(AM){AM.remove();AM=null}$("amap").innerHTML="";AM=L.map("amap");L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"&copy; OpenStreetMap"}).addTo(AM);const B=[],cnt={};
-  P.forEach(e=>{const k=rk(e.pos.p);cnt[k]=(cnt[k]||0)+1;const j=(cnt[k]-1)*0.00006,ll=[e.pos.p[0]+j*Math.cos(cnt[k]),e.pos.p[1]+j*Math.sin(cnt[k])];B.push(ll);
-   L.circleMarker(ll,{radius:e.g=="alarm"?7:5,color:"#000",weight:1,fillColor:G[e.g][1],fillOpacity:.9}).addTo(AM).bindPopup("<b>"+ft(e.t)+"</b> "+esc(e.car)+"<br>"+esc(e.x)+"<br>"+esc(where(e)))});
-  AM.fitBounds(L.latLngBounds(B).pad(.2),{maxZoom:16});$("amx").textContent=P.length+" knocks / alarms on the map (red = alarm, orange = knock). Dots at the same place are spread a little."}).catch(()=>{$("amap").innerHTML="<div class=sub style='padding:12px'>The map needs internet (OpenStreetMap / unpkg).</div>"})}
+ leafJs().then(()=>{if(AM){AM.remove();AM=null}$("amap").innerHTML="";AM=L.map("amap");L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"&copy; OpenStreetMap"}).addTo(AM);
+  // one marker per parking spot (the end of a trip), sized by how many events: the box has no position of its own while parked
+  const S={};P.forEach(e=>{const k=e.pos.p[0].toFixed(5)+","+e.pos.p[1].toFixed(5);(S[k]=S[k]||{p:e.pos.p,L:[]}).L.push(e)});const B=[];
+  Object.values(S).forEach(o=>{const n=o.L.length,al=o.L.filter(e=>e.g=="alarm").length;B.push(o.p);
+   L.circleMarker(o.p,{radius:Math.min(26,6+3*Math.sqrt(n)),color:"#000",weight:1,fillColor:al?"#ff4b3e":"#ff9f2e",fillOpacity:.85}).addTo(AM)
+    .bindTooltip(String(n),{permanent:true,direction:"center",className:"",opacity:.9})
+    .bindPopup("<b>"+n+" event"+(n>1?"s":"")+" here</b>"+(al?", "+al+" alarm"+(al>1?"s":""):"")+"<br>"+esc(where(o.L[0]))+"<br>"+o.L.slice(-8).reverse().map(e=>ft(e.t)+" "+esc(e.x)).join("<br>")+(n>8?"<br>...":""))});
+  AM.fitBounds(L.latLngBounds(B).pad(.3),{maxZoom:16});$("amx").textContent=P.length+" knocks / alarms at "+Object.keys(S).length+" parking spot(s). The number = events at that spot; red = at least one alarm. The box has no GPS fix while parked in the garage, so each event sits where the trip before it ended, not on the exact spot."}).catch(()=>{$("amap").innerHTML="<div class=sub style='padding:12px'>The map needs internet (OpenStreetMap / unpkg).</div>"})}
 function draw(){const L=sel(),A=selAll();whereSum(A);if(!$("dDay").value&&EV.length)$("dDay").value=fd(EV[EV.length-1].t);dayRep();weekCmp();amap(A);summary(L,A);perDay(L);heat(L);timeline(L);knocks(A);khist(A);drops(A);trips(A);scans(A);devices(A);away(A);table(L)}
 function summary(L,A){const n=g=>A.filter(e=>e.g==g).length,tr=A.filter(e=>e.k=="trip"),mi=tr.reduce((s,e)=>s+(e.mi||0),0),kn=A.filter(e=>e.k.startsWith("shock")),sc=A.filter(e=>e.k=="scan"),hm=A.filter(e=>e.k=="home");
  const days=new Set(A.map(e=>fd(e.t))).size,pk=kn.length?Math.max(...kn.map(e=>e.v||0)):0;
