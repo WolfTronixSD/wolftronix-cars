@@ -77,6 +77,12 @@ a{color:var(--warn)}
   <button data-tab="drive" class="on">Drive</button><button data-tab="track">Track</button><button data-tab="today">Today</button><button data-tab="gps">GPS</button><button data-tab="update">Update</button>
 </div>
 <section class="pane" id="p_drive">
+ <div id="fmc" hidden style="background:var(--card);border-radius:14px;padding:14px;margin-bottom:10px;border-left:6px solid var(--ok)">
+  <div style="display:flex;align-items:center;gap:14px"><svg id="fArrow" width="84" height="84" viewBox="0 0 84 84"><circle cx="42" cy="42" r="40" fill="none" stroke="#2c313b" stroke-width="3"/><path d="M42 8 L58 60 L42 50 L26 60 Z" fill="#2ee57a"/></svg>
+  <div><b id="fDist" style="font-size:34px;font-style:italic">-</b><div id="fInfo" style="color:var(--mut);font-size:14px">-</div></div></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><a class="sec" id="fG" target="_blank" style="padding:8px 12px;border-radius:10px;background:var(--card2,#20242d);color:var(--tx);text-decoration:none">Google Maps walk</a><a class="sec" id="fA" target="_blank" style="padding:8px 12px;border-radius:10px;background:var(--card2,#20242d);color:var(--tx);text-decoration:none">Apple Maps</a><button class="sec" id="fX">close</button></div>
+  <div style="color:var(--mut);font-size:12px;margin-top:6px">The car's spot is the last GPS position this phone got from the box. Distance and direction use this phone's location (it stays on the phone).</div>
+ </div>
  <div id="drv">
   <div id="leds" aria-hidden="true"></div>
   <canvas id="gauge" width="520" height="330" aria-label="Speedometer"></canvas>
@@ -103,6 +109,7 @@ a{color:var(--warn)}
   <button class="sec" id="bRed">Night red</button>
   <button class="sec" id="bFull">Full screen</button>
   <button class="sec" id="bReset">New trip</button>
+  <button class="sec" id="bFind">&#x1F4CD; Find my car</button>
   <button class="sec" id="bTree">Launch tree</button>
   <button class="sec" id="bVoice">Voice</button>
   <button class="sec" id="bTheme">Theme</button>
@@ -261,6 +268,7 @@ function spikeFix(p){if(p.s==null)return p;const now=Date.now(),dt=Math.max(1,(n
   SF.held=0;SF.hp=null;SF.s=p.s;SF.t=now;return p}
 function show(p){
   p=spikeFix(p);const now=Date.now();lastP=p;
+  if(p.la!=null&&p.fx>=2&&(!show.sv||now-show.sv>10000)){show.sv=now;LS.set("cb_car",{la:p.la,lo:p.lo,t:now})}   // find my car: the last spot
   // rate over the last ~2 s: a notification and a read of the same packet used to give 0 bytes/s, so the box
   // flipped to "No data from the GPS" every few seconds
   RW=RW.filter(r=>now-r.t<6000);if(!RW.length||RW[RW.length-1].by!==p.by||RW[RW.length-1].up!==p.up)RW.push({t:now,by:p.by,ok:p.ok,up:p.up});
@@ -495,6 +503,23 @@ function endTrip(){
   D.trip=null}
 window.addEventListener("pagehide",endTrip);
 // 100 = smooth: -6 per hard braking, -4 per hard acceleration, -1 per 30 s over the alert speed (or 80 mph), at most -20 for speed
+// ---------- find my car: distance and direction from the phone to the last spot the box reported
+let FMW=null,FMH=null;
+function fdist(a,b){const r=Math.PI/180,x=Math.sin((b[0]-a[0])*r/2),y=Math.sin((b[1]-a[1])*r/2),h=x*x+Math.cos(a[0]*r)*Math.cos(b[0]*r)*y*y;return 12742000*Math.asin(Math.sqrt(h))}
+function fdraw(pos){const c=LS.get("cb_car",null);if(!c){$("fDist").textContent="no spot yet";$("fInfo").textContent="Connect once while the car has a GPS fix.";return}
+  const ago=Math.round((Date.now()-c.t)/60000),when=ago<60?ago+" min ago":ago<2880?Math.round(ago/60)+" h ago":new Date(c.t).toLocaleString();
+  $("fG").href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination="+c.la+","+c.lo;$("fA").href="https://maps.apple.com/?dirflg=w&daddr="+c.la+","+c.lo;
+  if(!pos){$("fDist").textContent="...";$("fInfo").textContent="Car parked "+when+". Waiting for this phone's location.";return}
+  const me=[pos.coords.latitude,pos.coords.longitude],d=fdist(me,[c.la,c.lo]),b=bearing(me,[c.la,c.lo]);
+  $("fDist").textContent=KMH?(d<1000?Math.round(d)+" m":(d/1000).toFixed(2)+" km"):(d<300?Math.round(d*3.281)+" ft":(d/1609).toFixed(2)+" mi");
+  $("fInfo").textContent=CMP[Math.round(b/45)%8]+" ("+Math.round(b)+"°) · car parked "+when+" · your accuracy ±"+Math.round(pos.coords.accuracy)+" m";
+  $("fArrow").style.transform="rotate("+((b-(FMH||0))%360)+"deg)"}
+$("bFind").onclick=()=>{const el=$("fmc");el.hidden=!el.hidden;if(el.hidden){if(FMW!=null)navigator.geolocation.clearWatch(FMW);FMW=null;return}fdraw(null);
+  if(navigator.geolocation)FMW=navigator.geolocation.watchPosition(fdraw,e=>{$("fInfo").textContent="No location from this phone ("+e.message+"). The map buttons still work."},{enableHighAccuracy:true,maximumAge:5000});
+  const og=e=>{const h=e.webkitCompassHeading!=null?e.webkitCompassHeading:(e.absolute&&e.alpha!=null?360-e.alpha:null);if(h!=null){FMH=h}};
+  if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)DeviceOrientationEvent.requestPermission().then(r=>{if(r=="granted")addEventListener("deviceorientation",og)}).catch(()=>{});
+  else{addEventListener("deviceorientationabsolute",og);addEventListener("deviceorientation",og)}};
+$("fX").onclick=()=>$("bFind").click();
 function score(T){return Math.max(0,Math.round(100-6*(T.hb||0)-4*(T.ha||0)-Math.min(20,(T.ov||0)/30)))}
 function scol(v){return v>=90?"var(--ok)":v>=75?"var(--warn)":"var(--bad)"}
 function renderToday(){
