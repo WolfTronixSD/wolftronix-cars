@@ -125,7 +125,8 @@ function rk(p){return p[0].toFixed(2)+","+p[1].toFixed(2)}
 function where(e){const w=e.pos;if(!w)return "";if(w.drv)return "driving";const k=rk(w.p),h=home();if(h&&k==rk(h))return "Home"+(CITY[k]?" · "+CITY[k]:"");return CITY[k]||k}
 function rebuild(){TRP={};[...LINES].filter(l=>l.startsWith("T|")).map(ptrip).filter(Boolean).forEach(x=>{(TRP[x.car]=TRP[x.car]||[]).push(x)});
  Object.values(TRP).forEach(L=>{L.sort((a,b)=>a.t-b.t);for(let i=L.length-1;i>0;i--)if(L[i].t==L[i-1].t)L.splice(i,1)});
- EV=[...LINES].filter(l=>!l.startsWith("T|")).map(parse).filter(Boolean).sort((a,b)=>a.t-b.t);EV.forEach(e=>e.pos=posAt(e.car,e.t));CARS={};EV.forEach(e=>CARS[e.car]=(CARS[e.car]||0)+1);
+ EV=[...LINES].filter(l=>!l.startsWith("T|")).map(parse).filter(Boolean).sort((a,b)=>a.t-b.t);EV.forEach(e=>{if(e.k!="trip")return;const L=TRP[e.car]||[];let best=null;L.forEach(x=>{if(Math.abs(x.d/1609.34-e.mi)<0.15&&x.t+x.dur<=e.t+180&&(!best||x.t>best.t))best=x});
+  if(best){e.logT=e.t;e.t=best.t;e.dur=best.dur}else e.late=1});EV.sort((a,b)=>a.t-b.t);EV.forEach(e=>e.pos=posAt(e.car,e.t));CARS={};EV.forEach(e=>CARS[e.car]=(CARS[e.car]||0)+1);
  const ok=store.set([...LINES].join("\n"));$("lst").textContent=LINES.size+" lines kept in this browser"+(ok?"":" (too big to keep: load the files again next time)");
  $("out").hidden=!EV.length;if(!EV.length){$("st").textContent="No log loaded yet";return}
  const ntr=Object.values(TRP).reduce((a,L)=>a+L.length,0);$("st").textContent=EV.length+" events, "+ft(EV[0].t)+" to "+ft(EV[EV.length-1].t)+(ntr?" · "+ntr+" trips with positions":"");setTimeout(()=>{if(cityKeys().length)findCities()},300);
@@ -165,7 +166,7 @@ function dayRep(){const v=$("dDay").value;if(!v){$("dRep").innerHTML="Pick a day
  const pk=kn.reduce((a,e)=>e.v>(a?a.v:-1)?e:a,null),o=[];o.push("<b>"+new Date(t0*1000).toLocaleDateString([], {weekday:"long",month:"short",day:"numeric"})+"</b>: "+A.length+" events.");
  const TD=Object.keys(TRP).filter(c=>!F.car||c==F.car).flatMap(c=>TRP[c]).filter(x=>x.t>=t0&&x.t<t1).sort((a,b)=>a.t-b.t);
  if(TD.length)o.push("&#x1F697; "+TD.length+" trip"+(TD.length>1?"s":"")+", "+(TD.reduce((a,x)=>a+x.d,0)/1609.34).toFixed(1)+" mi: "+TD.map(x=>ft(x.t).slice(6)+"-"+ft(x.t+x.dur).slice(6)+" "+(x.d/1609.34).toFixed(1)+" mi"+(CITY[rk(x.b)]?" to "+esc(CITY[rk(x.b)]):"")).join(", ")+".");
- else if(tr.length)o.push("&#x1F697; "+tr.length+" trip"+(tr.length>1?"s":"")+" logged, "+tr.reduce((a,e)=>a+(e.mi||0),0).toFixed(1)+" mi, top "+Math.max(...tr.map(e=>e.top||0))+" mph.");
+ else if(tr.length){const late=tr.filter(e=>e.late);o.push("&#x1F697; "+tr.length+" trip"+(tr.length>1?"s":"")+", "+tr.reduce((a,e)=>a+(e.mi||0),0).toFixed(1)+" mi, top "+Math.max(...tr.map(e=>e.top||0))+" mph"+(late.length?" &middot; <span class=sub>"+(late.length==tr.length?"these arrived from the car today and may have been driven earlier":"some arrived today and may have been driven earlier")+": export again from the Cars page (exports now carry the trips) to put them on the right day</span>":"")+".")}
  if(hm.length)o.push("&#x1F3E0; came home "+hm.length+"x, away "+dur(hm.reduce((a,e)=>a+(e.gone||0),0))+" in all.");
  o.push(kn.length?"&#x1F44A; "+kn.length+" knock"+(kn.length>1?"s":"")+", strongest "+pk.v+" g at "+ft(pk.t).slice(6)+(where(pk)?" ("+esc(where(pk))+")":"")+".":"&#x1F44C; no knocks.");
  if(al.length)o.push("&#x1F6A8; "+al.length+" alarm"+(al.length>1?"s":"")+": "+al.slice(0,4).map(e=>ft(e.t).slice(6)+" "+esc(e.x)).join("; ")+(al.length>4?" ...":"")+".");
@@ -254,7 +255,7 @@ function away(A){const o=cv("cAw"),H=A.filter(e=>e.k=="home"&&e.gone);if(!A.leng
 let SORT={k:"t",d:-1};
 function table(L){const R=L.slice().sort((a,b)=>(a[SORT.k]>b[SORT.k]?1:a[SORT.k]<b[SORT.k]?-1:0)*SORT.d);$("evc").textContent=L.length+" events"+(L.length>800?", showing 800":"");
  const th=(k,n)=>"<th data-k='"+k+"'>"+n+(SORT.k==k?(SORT.d>0?" &#9650;":" &#9660;"):"")+"</th>";
- $("ev").innerHTML="<table><tr>"+th("t","Time")+th("car","Car")+th("g","Group")+th("k","Kind")+"<th>Where</th>"+th("x","Text")+"</tr>"+R.slice(0,800).map(e=>"<tr><td style='border-left:4px solid "+G[e.g][1]+"'>"+ft(e.t)+"</td><td>"+esc(e.car)+"</td><td style='color:"+G[e.g][1]+"'>"+G[e.g][0]+"</td><td>"+esc(e.k)+"</td><td>"+esc(where(e))+"</td><td style='white-space:normal'>"+esc(e.x)+"</td></tr>").join("")+"</table>";
+ $("ev").innerHTML="<table><tr>"+th("t","Time")+th("car","Car")+th("g","Group")+th("k","Kind")+"<th>Where</th>"+th("x","Text")+"</tr>"+R.slice(0,800).map(e=>"<tr><td style='border-left:4px solid "+G[e.g][1]+"'>"+ft(e.t)+"</td><td>"+esc(e.car)+"</td><td style='color:"+G[e.g][1]+"'>"+G[e.g][0]+"</td><td>"+esc(e.k)+"</td><td>"+esc(where(e))+"</td><td style='white-space:normal'>"+esc(e.x)+(e.logT?" <span class=sub>(driven "+ft(e.t)+", arrived "+ft(e.logT)+")</span>":"")+"</td></tr>").join("")+"</table>";
  $("ev").querySelectorAll("th").forEach(h=>h.onclick=()=>{const k=h.dataset.k;SORT=SORT.k==k?{k,d:-SORT.d}:{k,d:k=="t"?-1:1};table(sel())})}
 function setRange(a,b){F.a=a;F.b=b;$("fA").value=a!=null?fd(a):"";$("fB").value=b!=null?fd(b-1):"";draw()}
 function dl(name,txt,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
