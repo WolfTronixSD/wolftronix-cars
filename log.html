@@ -54,6 +54,8 @@ td.n,th.n{text-align:right}tr:hover td{background:#ffffff08}
  <div class="card"><h2>Day report <input type="date" id="dDay"></h2><div id="dRep" class="sub" style="font-size:14px;color:var(--tx)"></div></div>
  <div class="card"><h2>This week vs last week <button id="bWk">weekly picture</button></h2><div class="ws" id="wk"></div></div>
 </div>
+<div class="card" style="border-color:var(--grn)"><h2>Route archive <button id="bTrk">load routes from the laptop</button></h2><div class="sub" id="rax">Every route point the laptop monitor saved (the garage screen keeps only ~6 h of driving). Works on the laptop that runs the monitor. Pick a trip to see its route.</div>
+ <div class="ws scroll" id="ral" style="max-height:260px"></div><div id="rmap" style="height:380px;border-radius:10px;background:#0d0f14;margin-top:8px" hidden></div><div class="sub" id="rinf"></div></div>
 <div class="card"><h2>Map: where knocks and alarms happened</h2><div id="amap" style="height:380px;border-radius:10px;background:#0d0f14"></div><div class="sub" id="amx">Knocks, alarms, tilts and 12 V dips at the place the car was parked. Map needs internet (OpenStreetMap).</div></div>
 <div class="card"><h2>Events per day</h2><canvas id="cDay" height="230"></canvas><div class="sub">Stacked by group. Tap a bar to filter that day.</div></div>
 <div class="g2">
@@ -263,6 +265,19 @@ $("bLap").onclick=()=>fetch("http://localhost:8777/carlog_all").then(r=>{if(!r.o
 $("bSave").onclick=()=>dl("wolftronix-carlog-all.txt","# WolfTronix car log (epoch since 2000 | car | kind | text)\n"+[...LINES].sort().join("\n")+"\n","text/plain");
 $("bClr").onclick=()=>{if(!confirm("Forget the log kept in this browser? Your exported files are not touched."))return;LINES=new Set();store.del();rebuild();$("lst").textContent="forgotten"};
 $("bCity").onclick=findCities;
+// route archive: car|trip start,time,lat,lon,km/h[,alt,temp,hum] from the laptop's track_all.txt (kept only in this page, not saved)
+let RT={},RM=null;
+$("bTrk").onclick=()=>fetch("http://localhost:8777/track_all").then(r=>{if(!r.ok)throw r.status;return r.text()}).then(t=>{RT={};t.split(/\r?\n/).forEach(l=>{const i=l.indexOf("|");if(i<0)return;const car=l.slice(0,i).replace(/^car-/,""),f=l.slice(i+1).split(",");if(f.length<5)return;
+ const k=car+"|"+f[0];(RT[k]=RT[k]||[]).push([+f[1]+E2000,+f[2],+f[3],+f[4]])});rlist()}).catch(()=>{$("rax").textContent="The laptop archive did not answer: it needs the RSSI monitor (tools/rssi/rssi_monitor.py) running on this computer."});
+function rlist(){const K=Object.keys(RT).sort((a,b)=>+b.split("|")[1]-+a.split("|")[1]);const n=K.reduce((s,k)=>s+RT[k].length,0);$("rax").textContent=K.length+" trips, "+n+" route points in the archive.";
+ $("ral").innerHTML="<table><tr><th>Trip start</th><th>Car</th><th class=n>Points</th><th class=n>Miles (route)</th><th>To</th><th></th></tr>"+K.map(k=>{const [car,t0]=k.split("|"),P=RT[k].sort((a,b)=>a[0]-b[0]);let d=0;for(let i=1;i<P.length;i++)d+=hav(P[i-1],P[i]);
+  const end=P[P.length-1],w=(()=>{const c=[end[1],end[2]];const kk=rk(c);return CITY[kk]||kk})();return "<tr><td>"+ft(+t0+E2000)+"</td><td>"+esc(car)+"</td><td class=n>"+P.length+"</td><td class=n>"+(d/1609.34).toFixed(1)+"</td><td>"+esc(w)+"</td><td><button data-k=\""+esc(k)+"\" onclick='rshow(this.dataset.k)'>map</button></td></tr>"}).join("")+"</table>"}
+function hav(a,b){const r=Math.PI/180,x=Math.sin((b[1]-a[1])*r/2),y=Math.sin((b[2]-a[2])*r/2),h=x*x+Math.cos(a[1]*r)*Math.cos(b[1]*r)*y*y;return 12742000*Math.asin(Math.sqrt(h))}
+function rshow(k){const P=RT[k];if(!P)return;$("rmap").hidden=false;leafJs().then(()=>{if(RM){RM.remove();RM=null}RM=L.map("rmap");L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"&copy; OpenStreetMap"}).addTo(RM);
+ const mx=Math.max(10,...P.map(p=>p[3]));let seg=[];for(let i=0;i<P.length;i++){if(i&&P[i][0]-P[i-1][0]>30){if(seg.length>1)L.polyline(seg,{color:"#5cc8ff",weight:4}).addTo(RM);seg=[]}seg.push([P[i][1],P[i][2]]);
+  if(i){L.polyline([[P[i-1][1],P[i-1][2]],[P[i][1],P[i][2]]],{color:"hsl("+Math.round(210-210*Math.min(1,P[i][3]/mx))+",90%,50%)",weight:5}).addTo(RM)}}
+ L.circleMarker([P[0][1],P[0][2]],{radius:7,color:"#000",fillColor:"#2ee57a",fillOpacity:1}).addTo(RM).bindPopup("start "+ft(P[0][0]));const e=P[P.length-1];L.circleMarker([e[1],e[2]],{radius:7,color:"#000",fillColor:"#ff4b3e",fillOpacity:1}).addTo(RM).bindPopup("end "+ft(e[0]));
+ RM.fitBounds(L.latLngBounds(P.map(p=>[p[1],p[2]])).pad(.1));const top=Math.max(...P.map(p=>p[3]));$("rinf").textContent=ft(P[0][0])+" to "+ft(e[0])+" · "+P.length+" points · top "+Math.round(top/1.609)+" mph · colors: blue slow, red fast";$("rmap").scrollIntoView({behavior:"smooth"})}).catch(()=>{$("rinf").textContent="The map needs internet."})}
 $("bWk").onclick=()=>{if(!EV.length)return;const end=EV[EV.length-1].t,d=new Date(end*1000);d.setHours(0,0,0,0);const a=d.getTime()/1000-((d.getDay()+6)%7)*86400,b=a+7*86400,A=EV.filter(e=>e.t>=a&&e.t<b&&(!F.car||e.car==F.car));
  const TD=Object.keys(TRP).filter(c=>!F.car||c==F.car).flatMap(c=>TRP[c]).filter(x=>x.t>=a&&x.t<b),kn=A.filter(e=>e.k.startsWith("shock")),al=A.filter(e=>e.g=="alarm"),sc=A.filter(e=>e.k=="scan");
  const c=document.createElement("canvas");c.width=1080;c.height=1350;const g=c.getContext("2d"),gr=g.createLinearGradient(0,0,0,1350);gr.addColorStop(0,"#101a2c");gr.addColorStop(1,"#0b0c10");g.fillStyle=gr;g.fillRect(0,0,1080,1350);g.fillStyle="#e10600";g.fillRect(0,0,1080,16);
