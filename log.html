@@ -5,8 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Car Log Analyzer</title>
 <style>
-@media print{body{background:#fff;color:#000}header{border-color:#000}.card{break-inside:avoid;border:1px solid #999;background:#fff}button,input,select,#drop,.tip{display:none!important}
- canvas{background:#fff!important}.scroll{max-height:none!important;overflow:visible!important}td,th{color:#000!important;background:#fff!important}.k{background:#f2f2f2}.k b{color:#000}h1 span,h2{color:#000}}
+@media print{@page{margin:12mm}body{background:#fff;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}header{border-color:#e10600}h1{color:#111}h1 span{color:#c79a00}
+ .card{break-inside:avoid;border:1px solid #ccc;border-left-width:6px;background:#fff;box-shadow:none}h2{color:#b8860b}.sub{color:#555}
+ button,input,select,#drop,.tip{display:none!important}canvas{background:#fff!important;border:1px solid #e3e6ea}.scroll{max-height:none!important;overflow:visible!important}
+ th{background:#f3f4f6!important;color:#333}td{border-color:#e3e6ea}.k{background:#f5f6f8}.k b{color:#b8860b}.k span{color:#555}a{color:#111}.hr i{background:#e6e8ec}}
 :root{--bg:#0f1115;--card:#1a1d24;--card2:#20242d;--line:#2c313b;--tx:#e8ecf2;--mut:#9aa7b8;--yel:#ffd400;--red:#ff4b3e;--grn:#2ee57a;--blu:#4db8ff;--org:#ff9f2e;--pur:#c58bff;--gry:#7d8896}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,Segoe UI,Roboto,sans-serif}
@@ -85,6 +87,10 @@ td.n,th.n{text-align:right}tr:hover td{background:#ffffff08}
 <div class="tip" id="tip"></div>
 <script>
 "use strict";
+// chart colours: dark on screen, light when printing (more colour, less black ink)
+const CC={grid:"#262b35",lab:"#9aa7b8",empty:"#171a20",home:"#1f3a2a",txt:"#cfd5dd"};
+function printMode(on){Object.assign(CC,on?{grid:"#d9dde3",lab:"#444",empty:"#eef0f3",home:"#d8f5e3",txt:"#222"}:{grid:"#262b35",lab:"#9aa7b8",empty:"#171a20",home:"#1f3a2a",txt:"#cfd5dd"});if(EV.length)draw()}
+addEventListener("beforeprint",()=>printMode(true));addEventListener("afterprint",()=>printMode(false));
 const E2000=946684800,$=id=>document.getElementById(id);
 const G={alarm:["Alarm","#ff4b3e"],trip:["Trip","#2ee57a"],engine:["Engine","#4db8ff"],knock:["Knock","#ff9f2e"],warn:["Warning","#ffd400"],range:["Range","#c58bff"],scan:["Scan","#7de8e0"],sys:["System","#7d8896"]};
 function grp(k){if(k.slice(-1)=="!"||k=="crash"||k=="siren")return"alarm";if(k=="trip")return"trip";if(k=="engine")return"engine";if(k=="scan")return"scan";
@@ -153,9 +159,9 @@ function night(o,t0,t1,L,T,B){const h=home();if(!h||t1-t0>45*86400)return;const 
 /* ---------- tiny chart kit ---------- */
 const HIT={};
 function cv(id){const c=$(id),r=devicePixelRatio||1,w=c.clientWidth,h=+c.getAttribute("height");c.width=w*r;c.height=h*r;c.style.height=h+"px";const x=c.getContext("2d");x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,w,h);x.font="11px system-ui";HIT[id]=[];return {c,x,w,h}}
-function axisT(o,t0,t1,L,B){const {x,w,h}=o,span=t1-t0;x.fillStyle="#9aa7b8";x.textAlign="center";for(let i=0;i<=4;i++){const t=t0+span*i/4;x.fillText(span>3*86400?fd(t).slice(5):ft(t),L+(w-L-10)*i/4,h-B+14)}x.textAlign="left"}
-function axisY(o,lo,hi,L,T,B,fmt){const {x,w,h}=o;x.strokeStyle="#262b35";x.fillStyle="#9aa7b8";for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,y=h-B-(h-B-T)*i/4;x.beginPath();x.moveTo(L,y);x.lineTo(w-8,y);x.stroke();x.fillText(fmt?fmt(v):+v.toFixed(2),4,y+4)}}
-function empty(o,msg){o.x.fillStyle="#9aa7b8";o.x.textAlign="center";o.x.fillText(msg||"nothing in this selection",o.w/2,o.h/2);o.x.textAlign="left"}
+function axisT(o,t0,t1,L,B){const {x,w,h}=o,span=t1-t0;x.fillStyle=CC.lab;x.textAlign="center";for(let i=0;i<=4;i++){const t=t0+span*i/4;x.fillText(span>3*86400?fd(t).slice(5):ft(t),L+(w-L-10)*i/4,h-B+14)}x.textAlign="left"}
+function axisY(o,lo,hi,L,T,B,fmt){const {x,w,h}=o;x.strokeStyle=CC.grid;x.fillStyle=CC.lab;for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,y=h-B-(h-B-T)*i/4;x.beginPath();x.moveTo(L,y);x.lineTo(w-8,y);x.stroke();x.fillText(fmt?fmt(v):+v.toFixed(2),4,y+4)}}
+function empty(o,msg){o.x.fillStyle=CC.lab;o.x.textAlign="center";o.x.fillText(msg||"nothing in this selection",o.w/2,o.h/2);o.x.textAlign="left"}
 function range(L){const ts=L.map(e=>e.t);let a=F.a!=null?F.a:Math.min(...ts),b=F.b!=null?F.b:Math.max(...ts);if(b-a<3600){a-=1800;b+=1800}return [a,b]}
 function hover(id,fn){const c=$(id);c.onmousemove=ev=>{const r=c.getBoundingClientRect(),mx=ev.clientX-r.left,my=ev.clientY-r.top;let best=null,bd=1e9;(HIT[id]||[]).forEach(h=>{const d=Math.hypot(h[0]-mx,h[1]-my);if(d<bd){bd=d;best=h}});
  const tp=$("tip");if(best&&bd<14){tp.innerHTML=fn?fn(best[2]):best[2];tp.style.display="block";tp.style.left=Math.min(ev.clientX+12,innerWidth-330)+"px";tp.style.top=(ev.clientY+12)+"px"}else tp.style.display="none"};c.onmouseleave=()=>$("tip").style.display="none"}
@@ -188,7 +194,7 @@ function weekCmp(){const end=EV.length?EV[EV.length-1].t:0,d=new Date(end*1000);
   return {ev:A.length,al:A.filter(e=>e.g=="alarm").length,kn:kn.length,pk:kn.length?Math.max(...kn.map(e=>e.v||0)):0,tr:tr.length,mi:tr.reduce((x,e)=>x+(e.mi||0),0),aw:A.filter(e=>e.k=="home").reduce((x,e)=>x+(e.gone||0),0),dr:A.filter(e=>e.k=="drop").length,bt:avg(sc.map(e=>e.bt))}});
  const rows=[["Events","ev"],["Alarms","al"],["Knocks","kn"],["Strongest knock (g)","pk"],["Trips","tr"],["Miles","mi",1],["Away (h)","aw",2],["12 V dips","dr"],["Bluetooth per scan","bt"]];
  const f=(v,k)=>k==1?v.toFixed(1):k==2?(v/3600).toFixed(1):v;$("wk").innerHTML="<table><tr><th></th><th class=n>This week (from Mon)</th><th class=n>Last week</th><th class=n>Change</th></tr>"+rows.map(([n,k,m])=>{const a=st[0][k],b=st[1][k],df=typeof a=="number"&&typeof b=="number"?a-b:null;
-  return "<tr><td>"+n+"</td><td class=n><b>"+f(a,m)+"</b></td><td class=n>"+f(b,m)+"</td><td class=n style='color:"+(df>0?"#ff9f2e":df<0?"#2ee57a":"#9aa7b8")+"'>"+(df==null?"-":(df>0?"+":"")+f(df,m))+"</td></tr>"}).join("")+"</table><div class=sub>Only what is in the loaded files: the garage screen keeps 1-2 days, so load exports regularly or use the laptop archive.</div>"}
+  return "<tr><td>"+n+"</td><td class=n><b>"+f(a,m)+"</b></td><td class=n>"+f(b,m)+"</td><td class=n style='color:"+(df>0?"#ff9f2e":df<0?"#2ee57a":CC.lab)+"'>"+(df==null?"-":(df>0?"+":"")+f(df,m))+"</td></tr>"}).join("")+"</table><div class=sub>Only what is in the loaded files: the garage screen keeps 1-2 days, so load exports regularly or use the laptop archive.</div>"}
 let AM=null;function leafJs(){if(window.L&&window.L.map)return Promise.resolve();return new Promise((ok,no)=>{const c=document.createElement("link");c.rel="stylesheet";c.href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";document.head.appendChild(c);
  const j=document.createElement("script");j.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";j.onload=ok;j.onerror=no;document.head.appendChild(j)})}
 function amap(A){const P=A.filter(e=>e.pos&&e.pos.p&&(e.g=="alarm"||e.g=="knock"));if(!P.length){if(AM){AM.remove();AM=null}$("amap").innerHTML="<div class=sub style='padding:12px'>No knocks with a known place in this selection (needs trips in the export).</div>";return}
@@ -215,23 +221,23 @@ function busiest(A){if(!A.length)return"";const h=new Array(24).fill(0);A.filter
 function perDay(L){const o=cv("cDay");if(!L.length)return empty(o);const D={},keys=[];L.forEach(e=>{const d=fd(e.t);if(!D[d]){D[d]={};keys.push(d)}D[d][e.g]=(D[d][e.g]||0)+1});
  const days=[...new Set(keys)].sort(),mx=Math.max(...days.map(d=>Object.values(D[d]).reduce((a,b)=>a+b,0))),Lx=34,B=22,T=10,bw=(o.w-Lx-10)/days.length;axisY(o,0,mx,Lx,T,B,v=>Math.round(v));
  days.forEach((d,i)=>{let y=o.h-B;Object.keys(G).forEach(g=>{const v=D[d][g]||0;if(!v)return;const hh=v/mx*(o.h-B-T);o.x.fillStyle=G[g][1];o.x.fillRect(Lx+i*bw+1,y-hh,Math.max(1,bw-2),hh);y-=hh});
-  HIT.cDay.push([Lx+i*bw+bw/2,o.h-B-10,d]);if(days.length<=16||i%Math.ceil(days.length/12)==0){o.x.fillStyle="#9aa7b8";o.x.fillText(d.slice(5),Lx+i*bw,o.h-6)}});
+  HIT.cDay.push([Lx+i*bw+bw/2,o.h-B-10,d]);if(days.length<=16||i%Math.ceil(days.length/12)==0){o.x.fillStyle=CC.lab;o.x.fillText(d.slice(5),Lx+i*bw,o.h-6)}});
  hover("cDay",d=>"<b>"+d+"</b><br>"+Object.keys(G).filter(g=>D[d][g]).map(g=>G[g][0]+": "+D[d][g]).join("<br>"));
  $("cDay").onclick=ev=>{const r=$("cDay").getBoundingClientRect(),i=Math.floor((ev.clientX-r.left-Lx)/bw);if(days[i]){const t=new Date(days[i]+"T00:00").getTime()/1000;setRange(t,t+86400)}}}
 function heat(L){const o=cv("cHeat");if(!L.length)return empty(o);const M=Array.from({length:7},()=>new Array(24).fill(0));L.forEach(e=>{const d=new Date(e.t*1000);M[(d.getDay()+6)%7][d.getHours()]++});
  const mx=Math.max(1,...M.flat()),Lx=36,T=8,B=20,cw=(o.w-Lx-8)/24,ch=(o.h-T-B)/7,WD="Mon Tue Wed Thu Fri Sat Sun".split(" ");
- M.forEach((r,i)=>{o.x.fillStyle="#9aa7b8";o.x.fillText(WD[i],4,T+i*ch+ch/2+4);r.forEach((v,h)=>{o.x.fillStyle=v?"rgba(255,159,46,"+(.15+.85*v/mx)+")":"#171a20";o.x.fillRect(Lx+h*cw+1,T+i*ch+1,cw-2,ch-2);HIT.cHeat.push([Lx+h*cw+cw/2,T+i*ch+ch/2,WD[i]+" "+pad(h)+":00: <b>"+v+"</b> events"])})});
- for(let h=0;h<24;h+=3){o.x.fillStyle="#9aa7b8";o.x.fillText(pad(h),Lx+h*cw,o.h-5)}hover("cHeat")}
+ M.forEach((r,i)=>{o.x.fillStyle=CC.lab;o.x.fillText(WD[i],4,T+i*ch+ch/2+4);r.forEach((v,h)=>{o.x.fillStyle=v?"rgba(255,159,46,"+(.15+.85*v/mx)+")":CC.empty;o.x.fillRect(Lx+h*cw+1,T+i*ch+1,cw-2,ch-2);HIT.cHeat.push([Lx+h*cw+cw/2,T+i*ch+ch/2,WD[i]+" "+pad(h)+":00: <b>"+v+"</b> events"])})});
+ for(let h=0;h<24;h+=3){o.x.fillStyle=CC.lab;o.x.fillText(pad(h),Lx+h*cw,o.h-5)}hover("cHeat")}
 function timeline(L){const o=cv("cTl");if(!L.length)return empty(o);const [t0,t1]=range(L),rows=[];L.forEach(e=>{const k=e.car+" "+e.g;if(!rows.includes(k))rows.push(k)});rows.sort();
  const Lx=118,T=8,B=20,rh=Math.min(26,(o.h-T-B)/rows.length),X=t=>Lx+(t-t0)/(t1-t0)*(o.w-Lx-10);night(o,t0,t1,Lx,T,B);
- rows.forEach((r,i)=>{const y=T+i*rh+rh/2,g=r.split(" ").pop();o.x.fillStyle="#9aa7b8";o.x.fillText(r.slice(0,18),4,y+4);o.x.strokeStyle="#262b35";o.x.beginPath();o.x.moveTo(Lx,y);o.x.lineTo(o.w-8,y);o.x.stroke();
+ rows.forEach((r,i)=>{const y=T+i*rh+rh/2,g=r.split(" ").pop();o.x.fillStyle=CC.lab;o.x.fillText(r.slice(0,18),4,y+4);o.x.strokeStyle=CC.grid;o.x.beginPath();o.x.moveTo(Lx,y);o.x.lineTo(o.w-8,y);o.x.stroke();
   L.filter(e=>e.car+" "+e.g==r).forEach(e=>{const x=X(e.t);o.x.fillStyle=G[g][1];o.x.beginPath();o.x.arc(x,y,3.2,0,7);o.x.fill();HIT.cTl.push([x,y,e])})});axisT(o,t0,t1,Lx,B);hover("cTl",evTip)}
 function scatter(id,P,t0,t1,lo,hi,col,fmt,ring){const o=cv(id),Lx=40,T=10,B=22,_n=night(o,t0,t1,40,10,22),X=t=>Lx+(t-t0)/(t1-t0)*(o.w-Lx-10),Y=v=>o.h-B-(v-lo)/(hi-lo||1)*(o.h-B-T);axisY(o,lo,hi,Lx,T,B,fmt);axisT(o,t0,t1,Lx,B);
  P.forEach(e=>{const x=X(e.t),y=Y(e.v);o.x.strokeStyle=o.x.fillStyle=e.col||col;o.x.beginPath();o.x.arc(x,y,ring&&e.ring?5:3.4,0,7);e.ring?o.x.stroke():o.x.fill();HIT[id].push([x,y,e])});hover(id,evTip);return o}
 function knocks(A){const K=A.filter(e=>(e.k.startsWith("shock")||e.k.startsWith("crash"))&&e.v!=null),P=A.filter(e=>e.k=="press"&&e.v!=null);if(!K.length&&!P.length)return empty(cv("cKn"));
  const all=K.concat(P),[t0,t1]=range(all),hi=Math.max(.3,...all.map(e=>e.v))*1.1;scatter("cKn",K.map(e=>Object.assign({},e,{col:e.g=="alarm"?"#ff4b3e":"#ff9f2e"})).concat(P.map(e=>Object.assign({},e,{col:"#7de8e0",ring:1}))),t0,t1,0,hi,"#ff9f2e",null,1)}
 function bars(id,lab,val,col,fmtTip){const o=cv(id),Lx=34,T=10,B=22,mx=Math.max(1,...val),bw=(o.w-Lx-10)/val.length;axisY(o,0,mx,Lx,T,B,v=>Math.round(v));
- val.forEach((v,i)=>{const h=v/mx*(o.h-B-T);o.x.fillStyle=col;o.x.fillRect(Lx+i*bw+1,o.h-B-h,Math.max(1,bw-2),h);o.x.fillStyle="#9aa7b8";if(val.length<=14||i%2==0)o.x.fillText(lab[i],Lx+i*bw+1,o.h-6);HIT[id].push([Lx+i*bw+bw/2,o.h-B-h,fmtTip(i)])});hover(id)}
+ val.forEach((v,i)=>{const h=v/mx*(o.h-B-T);o.x.fillStyle=col;o.x.fillRect(Lx+i*bw+1,o.h-B-h,Math.max(1,bw-2),h);o.x.fillStyle=CC.lab;if(val.length<=14||i%2==0)o.x.fillText(lab[i],Lx+i*bw+1,o.h-6);HIT[id].push([Lx+i*bw+bw/2,o.h-B-h,fmtTip(i)])});hover(id)}
 function khist(A){const K=A.filter(e=>e.k.startsWith("shock")&&e.v!=null);if(!K.length)return empty(cv("cKh"));const ed=[0,.05,.1,.15,.2,.3,.5,.8,1.5,99],c=new Array(ed.length-1).fill(0);
  K.forEach(e=>{for(let i=0;i<ed.length-1;i++)if(e.v>=ed[i]&&e.v<ed[i+1]){c[i]++;break}});const lab=ed.slice(0,-1).map((v,i)=>ed[i+1]>9?v+"+":String(v));bars("cKh",lab,c,"#ff9f2e",i=>lab[i]+(ed[i+1]<9?" - "+ed[i+1]:"")+" g: <b>"+c[i]+"</b>")}
 function drops(A){const D=A.filter(e=>e.k=="drop"&&e.v!=null);if(!D.length)return empty(cv("cDr"),"no 12 V dips here");const [t0,t1]=range(D);scatter("cDr",D,t0,t1,0,Math.max(.4,...D.map(e=>e.v))*1.1,"#ffd400",v=>v.toFixed(2))}
@@ -267,7 +273,7 @@ function trackers(A){const S=A.filter(e=>e.k=="scan"&&e.pos&&e.pos.p),M={};S.for
   return "<tr><td><b>"+esc(m.id)+"</b>"+(m.best>=-50?" <span class=tag style='color:#ff4b3e;border-color:#ff4b3e'>very close</span>":"")+"</td><td class=n><b>"+pk.length+"</b></td><td class=n>"+m.n+"</td><td class=n>"+m.best+"</td><td>"+ft(m.t0)+" / "+ft(m.t1)+"</td><td style='white-space:normal'>"+pk.map(k=>esc(k)+" ("+m.pl[k]+")").join(", ")+"</td><td><button data-n=\""+esc(m.id)+"\" onclick='nameIt(this.dataset.n)' style='font-size:11px;padding:1px 7px'>name</button></td></tr>"}).join("")+"</table>"
   :"<div class=sub>&#x2705; No unnamed Bluetooth id was seen at more than one parking place in this selection.</div>"}
 function away(A){const o=cv("cAw"),H=A.filter(e=>e.k=="home"&&e.gone);if(!A.length)return empty(o);const [t0,t1]=range(A),Lx=90,X=t=>Lx+(t-t0)/(t1-t0)*(o.w-Lx-10),cars=[...new Set(A.map(e=>e.car))].sort(),rh=Math.min(24,(o.h-30)/cars.length);
- cars.forEach((c,i)=>{const y=8+i*rh;o.x.fillStyle="#9aa7b8";o.x.fillText(c,4,y+rh/2+4);o.x.fillStyle="#1f3a2a";o.x.fillRect(Lx,y,o.w-Lx-10,rh-4);
+ cars.forEach((c,i)=>{const y=8+i*rh;o.x.fillStyle=CC.lab;o.x.fillText(c,4,y+rh/2+4);o.x.fillStyle=CC.home;o.x.fillRect(Lx,y,o.w-Lx-10,rh-4);
   H.filter(e=>e.car==c).forEach(e=>{const a=X(Math.max(t0,e.t-e.gone)),b=X(e.t);o.x.fillStyle="#c58bff";o.x.fillRect(a,y,Math.max(2,b-a),rh-4);HIT.cAw.push([(a+b)/2,y+rh/2,e])})});axisT(o,t0,t1,Lx,8);hover("cAw",e=>"<b>away "+dur(e.gone)+"</b>, back "+ft(e.t)+"<br>"+esc(e.x));
  $("aws").innerHTML="Green = at home, purple = out of reach of the garage. "+H.length+" returns logged, "+dur(H.reduce((s,e)=>s+e.gone,0))+" away in all.";}
 let SORT={k:"t",d:-1};
@@ -285,7 +291,7 @@ const dz=$("drop");["dragenter","dragover"].forEach(k=>dz.addEventListener(k,e=>
 $("bLap").onclick=()=>fetch("http://localhost:8777/carlog_all").then(r=>{if(!r.ok)throw r.status;return r.text()}).then(t=>{const n=addText(t);rebuild();$("lst").textContent=n+" new lines from the laptop archive · "+LINES.size+" kept"}).catch(()=>{$("lst").textContent="The laptop archive did not answer: it needs the RSSI monitor running on this computer (tools/rssi/rssi_monitor.py)."});
 $("bSave").onclick=()=>dl("wolftronix-carlog-all.txt","# WolfTronix car log (epoch since 2000 | car | kind | text)\n"+[...LINES].sort().join("\n")+"\n","text/plain");
 $("bClr").onclick=()=>{if(!confirm("Forget the log kept in this browser? Your exported files are not touched."))return;LINES=new Set();store.del();rebuild();$("lst").textContent="forgotten"};
-$("bCity").onclick=findCities;$("bPrint").onclick=()=>window.print();
+$("bCity").onclick=findCities;$("bPrint").onclick=()=>{printMode(true);setTimeout(()=>{window.print();setTimeout(()=>printMode(false),500)},300)};
 // route archive: car|trip start,time,lat,lon,km/h[,alt,temp,hum] from the laptop's track_all.txt (kept only in this page, not saved)
 let RT={},RM=null;
 $("bTrk").onclick=()=>fetch("http://localhost:8777/track_all").then(r=>{if(!r.ok)throw r.status;return r.text()}).then(t=>{RT={};t.split(/\r?\n/).forEach(l=>{const i=l.indexOf("|");if(i<0)return;const car=l.slice(0,i).replace(/^car-/,""),f=l.slice(i+1).split(",");if(f.length<5)return;
@@ -303,12 +309,12 @@ $("bWk").onclick=()=>{if(!EV.length)return;const end=EV[EV.length-1].t,d=new Dat
  const TD=Object.keys(TRP).filter(c=>!F.car||c==F.car).flatMap(c=>TRP[c]).filter(x=>x.t>=a&&x.t<b),kn=A.filter(e=>e.k.startsWith("shock")),al=A.filter(e=>e.g=="alarm"),sc=A.filter(e=>e.k=="scan");
  const c=document.createElement("canvas");c.width=1080;c.height=1350;const g=c.getContext("2d"),gr=g.createLinearGradient(0,0,0,1350);gr.addColorStop(0,"#101a2c");gr.addColorStop(1,"#0b0c10");g.fillStyle=gr;g.fillRect(0,0,1080,1350);g.fillStyle="#e10600";g.fillRect(0,0,1080,16);
  g.fillStyle="#ffd400";g.font="italic 900 66px system-ui";g.fillText("WEEK IN REVIEW",60,130);g.fillStyle="#fff";g.font="italic 800 44px system-ui";g.fillText(new Date(a*1000).toLocaleDateString([], {month:"short",day:"numeric"})+" - "+new Date((b-1)*1000).toLocaleDateString([], {month:"short",day:"numeric"})+(F.car?"  ·  "+F.car:""),60,195);
- const T=(x,y,l,v,col)=>{g.fillStyle="rgba(255,255,255,.06)";g.fillRect(x,y,450,170);g.fillStyle="#9aa7b8";g.font="600 30px system-ui";g.fillText(l,x+28,y+50);g.fillStyle=col||"#fff";g.font="italic 900 72px system-ui";g.fillText(v,x+28,y+135)};
+ const T=(x,y,l,v,col)=>{g.fillStyle="rgba(255,255,255,.06)";g.fillRect(x,y,450,170);g.fillStyle=CC.lab;g.font="600 30px system-ui";g.fillText(l,x+28,y+50);g.fillStyle=col||"#fff";g.font="italic 900 72px system-ui";g.fillText(v,x+28,y+135)};
  const mi=TD.reduce((s,x)=>s+x.d,0)/1609.34;T(60,250,"Miles",mi.toFixed(0),"#2ee57a");T(570,250,"Trips",String(TD.length||A.filter(e=>e.k=="trip").length));T(60,450,"Knocks",String(kn.length),"#ff9f2e");T(570,450,"Alarms",String(al.length),al.length?"#ff4b3e":"#2ee57a");
  T(60,650,"Strongest knock",(kn.length?Math.max(...kn.map(e=>e.v||0)):0)+" g");T(570,650,"Away",(A.filter(e=>e.k=="home").reduce((s,e)=>s+(e.gone||0),0)/3600).toFixed(1)+" h");T(60,850,"Scans",String(sc.length));T(570,850,"Bluetooth / scan",String(avg(sc.map(e=>e.bt))));
- const h=new Array(7).fill(0);A.filter(e=>e.g!="scan"&&e.g!="sys").forEach(e=>h[(new Date(e.t*1000).getDay()+6)%7]++);const mx=Math.max(1,...h);g.fillStyle="#9aa7b8";g.font="600 28px system-ui";g.fillText("Events per day",60,1100);
- "MTWTFSS".split("").forEach((dn,i)=>{const bh=h[i]/mx*140;g.fillStyle="#4db8ff";g.fillRect(60+i*140,1260-bh,100,bh||2);g.fillStyle="#cfd5dd";g.fillText(dn+" "+h[i],80+i*140,1300)});
- g.fillStyle="#9aa7b8";g.font="24px system-ui";g.fillText("WolfTronix car log analyzer",60,1335);
+ const h=new Array(7).fill(0);A.filter(e=>e.g!="scan"&&e.g!="sys").forEach(e=>h[(new Date(e.t*1000).getDay()+6)%7]++);const mx=Math.max(1,...h);g.fillStyle=CC.lab;g.font="600 28px system-ui";g.fillText("Events per day",60,1100);
+ "MTWTFSS".split("").forEach((dn,i)=>{const bh=h[i]/mx*140;g.fillStyle="#4db8ff";g.fillRect(60+i*140,1260-bh,100,bh||2);g.fillStyle=CC.txt;g.fillText(dn+" "+h[i],80+i*140,1300)});
+ g.fillStyle=CC.lab;g.font="24px system-ui";g.fillText("WolfTronix car log analyzer",60,1335);
  c.toBlob(bl=>{const f=new File([bl],"week-"+fd(a)+".png",{type:"image/png"});if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:"Week in review"}).catch(()=>{});else dl(f.name,bl,"image/png")},"image/png")};$("dDay").onchange=()=>dayRep();$("dDay2").onchange=()=>dayRep();
 $("bHide").onclick=()=>{HIDEK=!HIDEK;$("bHide").classList.toggle("on",HIDEK);draw()};
 $("bCsv").onclick=()=>dl("wolftronix-events.csv","time,car,group,kind,value,where,lat,lon,text\n"+sel().map(e=>[fd(e.t)+" "+ft(e.t).slice(6),e.car,G[e.g][0],e.k,e.v==null?"":e.v,where(e),e.pos&&e.pos.p?e.pos.p[0]:"",e.pos&&e.pos.p?e.pos.p[1]:"",e.x].map(csvq).join(",")).join("\n")+"\n","text/csv");
