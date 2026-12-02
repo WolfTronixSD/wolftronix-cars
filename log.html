@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Car Log Analyzer</title>
+<style>
+:root{--bg:#0f1115;--card:#1a1d24;--card2:#20242d;--line:#2c313b;--tx:#e8ecf2;--mut:#9aa7b8;--yel:#ffd400;--red:#ff4b3e;--grn:#2ee57a;--blu:#4db8ff;--org:#ff9f2e;--pur:#c58bff;--gry:#7d8896}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,Segoe UI,Roboto,sans-serif}
+header{padding:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:4px solid #e10600}
+h1{margin:0;font:italic 900 22px system-ui;letter-spacing:.5px;text-transform:uppercase}h1 span{color:var(--yel)}
+main{max-width:1180px;margin:0 auto;padding:12px 16px 40px}
+h2{font:italic 900 16px system-ui;text-transform:uppercase;color:var(--yel);margin:0 0 8px}
+.card{background:var(--card);border-radius:14px;padding:14px;margin:12px 0;border-left:6px solid #444}
+.sub{color:var(--mut);font-size:13px}
+button,select,input{font:inherit;color:var(--tx);background:#0d0f14;border:1px solid #444;border-radius:14px;padding:5px 11px;margin:2px}
+button{cursor:pointer}button.on{outline:2px solid var(--yel);font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.kp{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.k{background:var(--card2);border-radius:10px;padding:10px}.k b{display:block;font-size:22px;color:var(--yel);font-variant-numeric:tabular-nums}.k span{color:var(--mut);font-size:12px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:800px){.g2{grid-template-columns:1fr}}
+canvas{width:100%;display:block;background:#0d0f14;border-radius:10px}
+.ws{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+td,th{padding:6px 8px;border-top:1px solid var(--line);text-align:left;white-space:nowrap}th{color:var(--mut);font-weight:600;position:sticky;top:0;background:var(--card);cursor:pointer}
+td.n,th.n{text-align:right}tr:hover td{background:#ffffff08}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;margin-left:4px;border:1px solid}
+.hr{display:inline-grid;grid-template-columns:repeat(24,4px);gap:1px;vertical-align:middle}.hr i{height:12px;border-radius:1px;background:#262b35}
+#drop{border:2px dashed #444;border-radius:14px;padding:22px;text-align:center;color:var(--mut)}#drop.over{border-color:var(--yel);color:var(--yel)}
+.tip{position:fixed;pointer-events:none;background:#000d;border:1px solid #444;border-radius:8px;padding:6px 9px;font-size:12px;display:none;z-index:9;max-width:320px}
+.scroll{max-height:460px;overflow:auto}
+</style>
+</head>
+<body>
+<header><h1>WolfTronix <span>Car log analyzer</span></h1><div class="sub" id="st">No log loaded yet</div></header>
+<main>
+<div class="card" style="border-color:var(--yel)">
+ <h2>Load</h2>
+ <div id="drop">Drop exported log files here (several at once is fine) or <button id="bPick">pick files</button><input type="file" id="fi" multiple accept=".txt,.log,.csv" hidden>
+ <div class="sub" style="margin-top:8px">Get a file on the garage screen: Cars page, Event log, "Export log". Each export holds the last day or two; load new ones whenever you like. Lines you already have are skipped, and this browser keeps everything you loaded.</div></div>
+ <div class="row" style="margin-top:8px"><button id="bLap">Load from the laptop archive</button><button id="bSave">Save all as one file</button><button id="bClr">Forget saved log</button><span class="sub" id="lst"></span></div>
+ <div class="sub">Nothing leaves your browser: the files are read here, not uploaded. "Laptop archive" works on the laptop that runs the RSSI monitor.</div>
+</div>
+<div id="out" hidden>
+<div class="card"><h2>Filter</h2>
+ <div class="row"><select id="fCar"></select> from <input type="date" id="fA"> to <input type="date" id="fB"> <button data-r="1">24 h</button><button data-r="7">7 days</button><button data-r="30">30 days</button><button data-r="0">all</button></div>
+ <div class="row" id="fG"></div>
+ <div class="row"><input id="fQ" placeholder="search text, e.g. a Bluetooth id or Wi-Fi name" size="40"></div>
+</div>
+<div class="card" style="border-color:var(--blu)"><h2>Summary</h2><div class="kp" id="sum"></div><div class="sub" id="sumx" style="margin-top:8px"></div></div>
+<div class="card"><h2>Events per day</h2><canvas id="cDay" height="230"></canvas><div class="sub">Stacked by group. Tap a bar to filter that day.</div></div>
+<div class="g2">
+ <div class="card"><h2>When: weekday x hour</h2><canvas id="cHeat" height="250"></canvas><div class="sub">Darker = more events in that hour (all selected groups).</div></div>
+ <div class="card"><h2>Timeline</h2><canvas id="cTl" height="250"></canvas><div class="sub">One row per car and group. Point at a dot for the event.</div></div>
+</div>
+<div class="g2">
+ <div class="card"><h2>Knocks and pressure</h2><canvas id="cKn" height="230"></canvas><div class="sub">Knock strength (g, dots) and cabin pressure range after a knock (hPa, rings). The dash alarms from 0.10 g, the garage from its own limit.</div></div>
+ <div class="card"><h2>Knock strength</h2><canvas id="cKh" height="230"></canvas><div class="sub">How many knocks of each size.</div></div>
+</div>
+<div class="g2">
+ <div class="card"><h2>12 V dips (Wolf12)</h2><canvas id="cDr" height="230"></canvas><div class="sub">Size of each dip: a door / dome light, or the start of charging.</div></div>
+ <div class="card"><h2>Trips</h2><canvas id="cTr" height="230"></canvas><div class="sub" id="trs"></div></div>
+</div>
+<div class="card"><h2>Around the car (scans)</h2><canvas id="cSc" height="230"></canvas><div class="sub">Bluetooth devices and Wi-Fi networks in reach at each scan, and how many were close. A scan runs after an alarm event and about every 10 min while the box is awake.</div></div>
+<div class="card" style="border-color:var(--pur)"><h2>Bluetooth devices near the car</h2><div class="sub" id="btx"></div><div class="ws scroll" id="bt"></div></div>
+<div class="card" style="border-color:var(--pur)"><h2>Wi-Fi networks</h2><div class="sub" id="wfx"></div><div class="ws scroll" id="wf"></div></div>
+<div class="card"><h2>Home / away</h2><canvas id="cAw" height="120"></canvas><div class="sub" id="aws"></div></div>
+<div class="card"><h2>All events</h2><div class="row"><button id="bCsv">Download as CSV (Excel)</button><span class="sub" id="evc"></span></div><div class="ws scroll" id="ev"></div></div>
+</div>
+</main>
+<div class="tip" id="tip"></div>
+<script>
+"use strict";
+const E2000=946684800,$=id=>document.getElementById(id);
+const G={alarm:["Alarm","#ff4b3e"],trip:["Trip","#2ee57a"],engine:["Engine","#4db8ff"],knock:["Knock","#ff9f2e"],warn:["Warning","#ffd400"],range:["Range","#c58bff"],scan:["Scan","#7de8e0"],sys:["System","#7d8896"]};
+function grp(k){if(k.slice(-1)=="!"||k=="crash"||k=="siren")return"alarm";if(k=="trip")return"trip";if(k=="engine")return"engine";if(k=="scan")return"scan";
+ if(["shock","tilt","moved","moved_back","door","light","drop","drop_end","press"].includes(k))return"knock";if(["low","lowbat","hot"].includes(k))return"warn";if(k=="home"||k=="away")return"range";return"sys"}
+let LINES=new Set(),EV=[],F={car:"",a:null,b:null,g:new Set(Object.keys(G)),q:""},CARS={};
+const store={get(){try{return localStorage.getItem("wt_carlog")||""}catch(e){return""}},set(v){try{localStorage.setItem("wt_carlog",v);return true}catch(e){return false}},del(){try{localStorage.removeItem("wt_carlog")}catch(e){}}};
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;")}
+function pad(n){return String(n).padStart(2,"0")}
+function fd(t){const d=new Date(t*1000);return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
+function ft(t){const d=new Date(t*1000);return pad(d.getMonth()+1)+"/"+pad(d.getDate())+" "+pad(d.getHours())+":"+pad(d.getMinutes())}
+function dur(s){s=Math.round(s);return s<3600?Math.round(s/60)+" min":s<172800?(s/3600).toFixed(1)+" h":(s/86400).toFixed(1)+" days"}
+function pdur(s){let m=/([\d.]+) h/.exec(s),n=/(\d+) min/.exec(s),d=/([\d.]+) days/.exec(s);return (d?+d[1]*86400:0)+(m?+m[1]*3600:0)+(n?+n[1]*60:0)}
+// one log line: epoch(2000)|car|kind|text
+function parse(l){const p=l.split("|");if(p.length<4||!/^\d{6,}$/.test(p[0]))return null;const t=+p[0]+E2000,car=p[1].replace(/^car-/,""),k=p[2],x=p.slice(3).join("|");
+ const e={t,car,k,x,g:grp(k),v:null};let m;
+ if(k.startsWith("shock")&&(m=/([\d.]+) g/.exec(x)))e.v=+m[1];
+ else if(k=="press"&&(m=/press ([\d.]+)/.exec(x)))e.v=+m[1];
+ else if(k=="drop"&&(m=/dropped ([\d.]+) V/.exec(x)))e.v=+m[1];
+ else if(k.startsWith("crash")&&(m=/([\d.]+) g/.exec(x)))e.v=+m[1];
+ else if(k.startsWith("tilt")&&(m=/([\d.]+) deg/.exec(x)))e.v=+m[1];
+ else if(k=="trip"&&(m=/trip ([\d.]+) mi in (.+?), top speed (\d+)/.exec(x))){e.mi=+m[1];e.dur=pdur(m[2]);e.top=+m[3]}
+ else if(k=="home"&&(m=/after ([^;]+)/.exec(x))){e.gone=pdur(m[1]);let q=/(\d+) events, (\d+) knocks \(peak ([\d.]+) g/.exec(x);if(q){e.aev=+q[1];e.akn=+q[2];e.apk=+q[3]}}
+ else if(k=="scan")scan(e,x);
+ return e}
+function items(s){const out=[],re=/\s*(.+?)\((-?\d+)\)/g;let m;while((m=re.exec(s)))out.push([m[1].trim(),+m[2]]);return out}
+function scan(e,x){let m=/Bluetooth: (\d+) devices, (\d+) close, strongest (-?\d+) dBm(?:; closest (.*?))?(?=; Wi-Fi|$)/.exec(x);
+ if(m){e.bt=+m[1];e.btc=+m[2];e.bts=+m[3];e.btl=items(m[4]||"")}
+ m=/Wi-Fi: (\d+) networks, (\d+) close, strongest (.*)$/.exec(x);if(m){e.wf=+m[1];e.wfc=+m[2];e.wfl=items(m[3])}}
+function addText(txt){let n=0;txt.split(/\r?\n/).forEach(l=>{l=l.trim();if(!l||l[0]=="#"||LINES.has(l))return;if(!parse(l))return;LINES.add(l);n++});return n}
+function rebuild(){EV=[...LINES].map(parse).filter(Boolean).sort((a,b)=>a.t-b.t);CARS={};EV.forEach(e=>CARS[e.car]=(CARS[e.car]||0)+1);
+ const ok=store.set([...LINES].join("\n"));$("lst").textContent=LINES.size+" lines kept in this browser"+(ok?"":" (too big to keep: load the files again next time)");
+ $("out").hidden=!EV.length;if(!EV.length){$("st").textContent="No log loaded yet";return}
+ $("st").textContent=EV.length+" events, "+ft(EV[0].t)+" to "+ft(EV[EV.length-1].t);
+ $("fCar").innerHTML="<option value=''>all cars</option>"+Object.keys(CARS).sort().map(c=>"<option"+(F.car==c?" selected":"")+">"+esc(c)+"</option>").join("");
+ $("fG").innerHTML=Object.keys(G).map(g=>"<button data-g='"+g+"' class='"+(F.g.has(g)?"on":"")+"' style='color:"+G[g][1]+"'>"+G[g][0]+"</button>").join("");
+ $("fG").querySelectorAll("button").forEach(b=>b.onclick=()=>{const g=b.dataset.g;F.g.has(g)?F.g.delete(g):F.g.add(g);rebuild()});draw()}
+function sel(){const q=F.q.toLowerCase();return EV.filter(e=>(!F.car||e.car==F.car)&&(F.a==null||e.t>=F.a)&&(F.b==null||e.t<F.b)&&F.g.has(e.g)&&(!q||(e.x+" "+e.k+" "+e.car).toLowerCase().includes(q)))}
+function selAll(){return EV.filter(e=>(!F.car||e.car==F.car)&&(F.a==null||e.t>=F.a)&&(F.b==null||e.t<F.b))}
+/* ---------- tiny chart kit ---------- */
+const HIT={};
+function cv(id){const c=$(id),r=devicePixelRatio||1,w=c.clientWidth,h=+c.getAttribute("height");c.width=w*r;c.height=h*r;c.style.height=h+"px";const x=c.getContext("2d");x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,w,h);x.font="11px system-ui";HIT[id]=[];return {c,x,w,h}}
+function axisT(o,t0,t1,L,B){const {x,w,h}=o,span=t1-t0;x.fillStyle="#9aa7b8";x.textAlign="center";for(let i=0;i<=4;i++){const t=t0+span*i/4;x.fillText(span>3*86400?fd(t).slice(5):ft(t),L+(w-L-10)*i/4,h-B+14)}x.textAlign="left"}
+function axisY(o,lo,hi,L,T,B,fmt){const {x,w,h}=o;x.strokeStyle="#262b35";x.fillStyle="#9aa7b8";for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,y=h-B-(h-B-T)*i/4;x.beginPath();x.moveTo(L,y);x.lineTo(w-8,y);x.stroke();x.fillText(fmt?fmt(v):+v.toFixed(2),4,y+4)}}
+function empty(o,msg){o.x.fillStyle="#9aa7b8";o.x.textAlign="center";o.x.fillText(msg||"nothing in this selection",o.w/2,o.h/2);o.x.textAlign="left"}
+function range(L){const ts=L.map(e=>e.t);let a=F.a!=null?F.a:Math.min(...ts),b=F.b!=null?F.b:Math.max(...ts);if(b-a<3600){a-=1800;b+=1800}return [a,b]}
+function hover(id,fn){const c=$(id);c.onmousemove=ev=>{const r=c.getBoundingClientRect(),mx=ev.clientX-r.left,my=ev.clientY-r.top;let best=null,bd=1e9;(HIT[id]||[]).forEach(h=>{const d=Math.hypot(h[0]-mx,h[1]-my);if(d<bd){bd=d;best=h}});
+ const tp=$("tip");if(best&&bd<14){tp.innerHTML=fn?fn(best[2]):best[2];tp.style.display="block";tp.style.left=Math.min(ev.clientX+12,innerWidth-330)+"px";tp.style.top=(ev.clientY+12)+"px"}else tp.style.display="none"};c.onmouseleave=()=>$("tip").style.display="none"}
+function evTip(e){return "<b>"+ft(e.t)+"</b> "+esc(e.car)+" &middot; "+esc(e.k)+"<br>"+esc(e.x)}
+/* ---------- the views ---------- */
+function draw(){const L=sel(),A=selAll();summary(L,A);perDay(L);heat(L);timeline(L);knocks(A);khist(A);drops(A);trips(A);scans(A);devices(A);away(A);table(L)}
+function summary(L,A){const n=g=>A.filter(e=>e.g==g).length,tr=A.filter(e=>e.k=="trip"),mi=tr.reduce((s,e)=>s+(e.mi||0),0),kn=A.filter(e=>e.k.startsWith("shock")),sc=A.filter(e=>e.k=="scan"),hm=A.filter(e=>e.k=="home");
+ const days=new Set(A.map(e=>fd(e.t))).size,pk=kn.length?Math.max(...kn.map(e=>e.v||0)):0;
+ const K=(l,v,s)=>"<div class=k><span>"+l+"</span><b>"+v+"</b><span>"+(s||"")+"</span></div>";
+ $("sum").innerHTML=K("Events",L.length,"in the filter ("+A.length+" with all groups)")+K("Days",days)+K("Alarms",n("alarm"),"logged as an alarm")+K("Knocks",kn.length,"strongest "+pk+" g")+K("Trips",tr.length,mi.toFixed(1)+" mi, "+dur(tr.reduce((s,e)=>s+(e.dur||0),0))+" driving")
+ +K("Engine starts",A.filter(e=>e.k.startsWith("engine")&&/started/.test(e.x)).length)+K("12 V dips",A.filter(e=>e.k=="drop").length)+K("Scans",sc.length,"Bluetooth "+avg(sc.map(e=>e.bt))+" / Wi-Fi "+avg(sc.map(e=>e.wf))+" on average")
+ +K("Away",dur(hm.reduce((s,e)=>s+(e.gone||0),0)),hm.length+" times back home")+K("Restarts",A.filter(e=>e.k=="boot").length,"node restarted");
+ const bus=busiest(A);$("sumx").innerHTML=bus;}
+function avg(a){a=a.filter(v=>v!=null);return a.length?Math.round(a.reduce((s,v)=>s+v,0)/a.length):"-"}
+function busiest(A){if(!A.length)return"";const h=new Array(24).fill(0);A.filter(e=>e.g!="scan"&&e.g!="sys").forEach(e=>h[new Date(e.t*1000).getHours()]++);const m=h.indexOf(Math.max(...h));
+ const kn=A.filter(e=>e.k.startsWith("shock")),nk=kn.filter(e=>{const H=new Date(e.t*1000).getHours();return H>=22||H<6}).length;
+ return "Busiest hour: <b>"+pad(m)+":00 - "+pad((m+1)%24)+":00</b> &middot; knocks at night (22-6 h): <b>"+nk+"</b> of "+kn.length+" &middot; first event "+ft(A[0].t)+", last "+ft(A[A.length-1].t)}
+function perDay(L){const o=cv("cDay");if(!L.length)return empty(o);const D={},keys=[];L.forEach(e=>{const d=fd(e.t);if(!D[d]){D[d]={};keys.push(d)}D[d][e.g]=(D[d][e.g]||0)+1});
+ const days=[...new Set(keys)].sort(),mx=Math.max(...days.map(d=>Object.values(D[d]).reduce((a,b)=>a+b,0))),Lx=34,B=22,T=10,bw=(o.w-Lx-10)/days.length;axisY(o,0,mx,Lx,T,B,v=>Math.round(v));
+ days.forEach((d,i)=>{let y=o.h-B;Object.keys(G).forEach(g=>{const v=D[d][g]||0;if(!v)return;const hh=v/mx*(o.h-B-T);o.x.fillStyle=G[g][1];o.x.fillRect(Lx+i*bw+1,y-hh,Math.max(1,bw-2),hh);y-=hh});
+  HIT.cDay.push([Lx+i*bw+bw/2,o.h-B-10,d]);if(days.length<=16||i%Math.ceil(days.length/12)==0){o.x.fillStyle="#9aa7b8";o.x.fillText(d.slice(5),Lx+i*bw,o.h-6)}});
+ hover("cDay",d=>"<b>"+d+"</b><br>"+Object.keys(G).filter(g=>D[d][g]).map(g=>G[g][0]+": "+D[d][g]).join("<br>"));
+ $("cDay").onclick=ev=>{const r=$("cDay").getBoundingClientRect(),i=Math.floor((ev.clientX-r.left-Lx)/bw);if(days[i]){const t=new Date(days[i]+"T00:00").getTime()/1000;setRange(t,t+86400)}}}
+function heat(L){const o=cv("cHeat");if(!L.length)return empty(o);const M=Array.from({length:7},()=>new Array(24).fill(0));L.forEach(e=>{const d=new Date(e.t*1000);M[(d.getDay()+6)%7][d.getHours()]++});
+ const mx=Math.max(1,...M.flat()),Lx=36,T=8,B=20,cw=(o.w-Lx-8)/24,ch=(o.h-T-B)/7,WD="Mon Tue Wed Thu Fri Sat Sun".split(" ");
+ M.forEach((r,i)=>{o.x.fillStyle="#9aa7b8";o.x.fillText(WD[i],4,T+i*ch+ch/2+4);r.forEach((v,h)=>{o.x.fillStyle=v?"rgba(255,159,46,"+(.15+.85*v/mx)+")":"#171a20";o.x.fillRect(Lx+h*cw+1,T+i*ch+1,cw-2,ch-2);HIT.cHeat.push([Lx+h*cw+cw/2,T+i*ch+ch/2,WD[i]+" "+pad(h)+":00: <b>"+v+"</b> events"])})});
+ for(let h=0;h<24;h+=3){o.x.fillStyle="#9aa7b8";o.x.fillText(pad(h),Lx+h*cw,o.h-5)}hover("cHeat")}
+function timeline(L){const o=cv("cTl");if(!L.length)return empty(o);const [t0,t1]=range(L),rows=[];L.forEach(e=>{const k=e.car+" "+e.g;if(!rows.includes(k))rows.push(k)});rows.sort();
+ const Lx=118,T=8,B=20,rh=Math.min(26,(o.h-T-B)/rows.length),X=t=>Lx+(t-t0)/(t1-t0)*(o.w-Lx-10);
+ rows.forEach((r,i)=>{const y=T+i*rh+rh/2,g=r.split(" ").pop();o.x.fillStyle="#9aa7b8";o.x.fillText(r.slice(0,18),4,y+4);o.x.strokeStyle="#262b35";o.x.beginPath();o.x.moveTo(Lx,y);o.x.lineTo(o.w-8,y);o.x.stroke();
+  L.filter(e=>e.car+" "+e.g==r).forEach(e=>{const x=X(e.t);o.x.fillStyle=G[g][1];o.x.beginPath();o.x.arc(x,y,3.2,0,7);o.x.fill();HIT.cTl.push([x,y,e])})});axisT(o,t0,t1,Lx,B);hover("cTl",evTip)}
+function scatter(id,P,t0,t1,lo,hi,col,fmt,ring){const o=cv(id),Lx=40,T=10,B=22,X=t=>Lx+(t-t0)/(t1-t0)*(o.w-Lx-10),Y=v=>o.h-B-(v-lo)/(hi-lo||1)*(o.h-B-T);axisY(o,lo,hi,Lx,T,B,fmt);axisT(o,t0,t1,Lx,B);
+ P.forEach(e=>{const x=X(e.t),y=Y(e.v);o.x.strokeStyle=o.x.fillStyle=e.col||col;o.x.beginPath();o.x.arc(x,y,ring&&e.ring?5:3.4,0,7);e.ring?o.x.stroke():o.x.fill();HIT[id].push([x,y,e])});hover(id,evTip);return o}
+function knocks(A){const K=A.filter(e=>(e.k.startsWith("shock")||e.k.startsWith("crash"))&&e.v!=null),P=A.filter(e=>e.k=="press"&&e.v!=null);if(!K.length&&!P.length)return empty(cv("cKn"));
+ const all=K.concat(P),[t0,t1]=range(all),hi=Math.max(.3,...all.map(e=>e.v))*1.1;scatter("cKn",K.map(e=>Object.assign({},e,{col:e.g=="alarm"?"#ff4b3e":"#ff9f2e"})).concat(P.map(e=>Object.assign({},e,{col:"#7de8e0",ring:1}))),t0,t1,0,hi,"#ff9f2e",null,1)}
+function bars(id,lab,val,col,fmtTip){const o=cv(id),Lx=34,T=10,B=22,mx=Math.max(1,...val),bw=(o.w-Lx-10)/val.length;axisY(o,0,mx,Lx,T,B,v=>Math.round(v));
+ val.forEach((v,i)=>{const h=v/mx*(o.h-B-T);o.x.fillStyle=col;o.x.fillRect(Lx+i*bw+1,o.h-B-h,Math.max(1,bw-2),h);o.x.fillStyle="#9aa7b8";if(val.length<=14||i%2==0)o.x.fillText(lab[i],Lx+i*bw+1,o.h-6);HIT[id].push([Lx+i*bw+bw/2,o.h-B-h,fmtTip(i)])});hover(id)}
+function khist(A){const K=A.filter(e=>e.k.startsWith("shock")&&e.v!=null);if(!K.length)return empty(cv("cKh"));const ed=[0,.05,.1,.15,.2,.3,.5,.8,1.5,99],c=new Array(ed.length-1).fill(0);
+ K.forEach(e=>{for(let i=0;i<ed.length-1;i++)if(e.v>=ed[i]&&e.v<ed[i+1]){c[i]++;break}});const lab=ed.slice(0,-1).map((v,i)=>ed[i+1]>9?v+"+":String(v));bars("cKh",lab,c,"#ff9f2e",i=>lab[i]+(ed[i+1]<9?" - "+ed[i+1]:"")+" g: <b>"+c[i]+"</b>")}
+function drops(A){const D=A.filter(e=>e.k=="drop"&&e.v!=null);if(!D.length)return empty(cv("cDr"),"no 12 V dips here");const [t0,t1]=range(D);scatter("cDr",D,t0,t1,0,Math.max(.4,...D.map(e=>e.v))*1.1,"#ffd400",v=>v.toFixed(2))}
+function trips(A){const T=A.filter(e=>e.k=="trip"&&e.mi!=null);if(!T.length){empty(cv("cTr"),"no trips here");$("trs").textContent="";return}
+ bars("cTr",T.map(e=>ft(e.t).slice(0,5)),T.map(e=>e.mi),"#2ee57a",i=>"<b>"+ft(T[i].t)+"</b> "+esc(T[i].car)+"<br>"+T[i].mi+" mi in "+dur(T[i].dur)+", top "+T[i].top+" mph");
+ const mi=T.reduce((s,e)=>s+e.mi,0);$("trs").innerHTML=T.length+" trips, <b>"+mi.toFixed(1)+" mi</b>, longest "+Math.max(...T.map(e=>e.mi))+" mi, fastest "+Math.max(...T.map(e=>e.top))+" mph. Only trips logged on the garage screen (the trip list on the Cars page has all of them).";}
+function scans(A){const S=A.filter(e=>e.k=="scan"&&e.bt!=null);const o=cv("cSc");if(!S.length)return empty(o,"no scans here");const [t0,t1]=range(S),hi=Math.max(5,...S.map(e=>Math.max(e.bt||0,e.wf||0)))*1.1,Lx=36,T=10,B=22,X=t=>Lx+(t-t0)/(t1-t0)*(o.w-Lx-10),Y=v=>o.h-B-v/hi*(o.h-B-T);
+ axisY(o,0,hi,Lx,T,B,v=>Math.round(v));axisT(o,t0,t1,Lx,B);[["bt","#c58bff","Bluetooth"],["wf","#4db8ff","Wi-Fi"],["btc","#ff4b3e","BT close"]].forEach(([k,col,n],j)=>{o.x.strokeStyle=o.x.fillStyle=col;o.x.lineWidth=1.5;o.x.beginPath();
+  S.forEach((e,i)=>{const x=X(e.t),y=Y(e[k]||0);i&&e.t-S[i-1].t<10800?o.x.lineTo(x,y):o.x.moveTo(x,y)});o.x.stroke();S.forEach(e=>{const x=X(e.t),y=Y(e[k]||0);o.x.beginPath();o.x.arc(x,y,2.4,0,7);o.x.fill();HIT.cSc.push([x,y,e])});o.x.fillText(n,Lx+6+j*90,T+12)});hover("cSc",evTip)}
+function devices(A){const S=A.filter(e=>e.k=="scan"),K=A.filter(e=>e.g=="alarm"||e.k.startsWith("shock")),last=S.length?S[S.length-1].t:0;
+ function tab(key,el,info,label){const M={};S.forEach(e=>(e[key]||[]).forEach(([id,r])=>{if(id=="?")return;const m=M[id]=M[id]||{id,n:0,r:[],t0:e.t,t1:e.t,h:new Array(24).fill(0),kn:0,d:new Set()};m.n++;m.d.add(fd(e.t));m.r.push(r);m.t1=e.t;m.h[new Date(e.t*1000).getHours()]++;
+   if(K.some(k=>Math.abs(k.t-e.t)<=600))m.kn++}));let R=Object.values(M).sort((a,b)=>b.n-a.n);
+  const hid=S.reduce((s,e)=>s+(e[key]||[]).filter(i=>i[0]=="?").length,0);
+  info.innerHTML=R.length+" different "+label+" in "+S.length+" scans"+(hid?" &middot; "+hid+" sightings without a name (?)":"")+(key=="btl"?". Only the 3 closest per scan are logged, by the last 6 hex digits of their address. Phones change their address every few minutes, so one phone can show up as many ids; a fixed id seen often, or on several days, is a fixed device (a neighbour's TV, a tag, your own car). Scans mostly run right after a knock, so &ldquo;within 10 min of a knock&rdquo; is high for everyone; it stands out only if one id appears at knocks and nowhere else.":". Only the 3 strongest per scan are logged.");
+  el.innerHTML=R.length?"<table><tr><th>"+(key=="btl"?"Id (end of address)":"Network name")+"</th><th class=n>Seen</th><th class=n>of scans</th><th class=n>Best dBm</th><th class=n>Median</th><th>First seen</th><th>Last seen</th><th>Hours of the day</th><th class=n>Days</th><th class=n>Within 10 min of a knock</th></tr>"+R.slice(0,300).map(m=>{const s=m.r.slice().sort((a,b)=>a-b),med=s[s.length>>1],pc=m.n/S.length*100,mh=Math.max(...m.h);
+   const tags=(pc>=30?"<span class=tag style='color:#2ee57a;border-color:#2ee57a'>regular</span>":"")+(m.n==1?"<span class=tag style='color:#7d8896;border-color:#7d8896'>once</span>":"")+(m.t0>=last-86400&&m.n<=3&&S.length>10?"<span class=tag style='color:#ffd400;border-color:#ffd400'>new</span>":"");
+   return "<tr><td><a href='#' onclick='$(\"fQ\").value=this.dataset.q;F.q=this.dataset.q;draw();return false' data-q=\""+esc(m.id)+"\" style='color:var(--tx)'>"+esc(m.id)+"</a>"+tags+"</td><td class=n><b>"+m.n+"</b></td><td class=n>"+pc.toFixed(0)+"%</td><td class=n>"+s[s.length-1]+"</td><td class=n>"+med+"</td><td>"+ft(m.t0)+"</td><td>"+ft(m.t1)+"</td><td><span class=hr>"+m.h.map(v=>"<i style='background:"+(v?"rgba(197,139,255,"+(.25+.75*v/mh)+")":"")+"'></i>").join("")+"</span></td><td class=n>"+m.d.size+"</td><td class=n>"+m.kn+"</td></tr>"}).join("")+"</table>":"<div class=sub>none in this selection</div>"}
+ tab("btl",$("bt"),$("btx"),"Bluetooth ids");tab("wfl",$("wf"),$("wfx"),"Wi-Fi networks")}
+function away(A){const o=cv("cAw"),H=A.filter(e=>e.k=="home"&&e.gone);if(!A.length)return empty(o);const [t0,t1]=range(A),Lx=90,X=t=>Lx+(t-t0)/(t1-t0)*(o.w-Lx-10),cars=[...new Set(A.map(e=>e.car))].sort(),rh=Math.min(24,(o.h-30)/cars.length);
+ cars.forEach((c,i)=>{const y=8+i*rh;o.x.fillStyle="#9aa7b8";o.x.fillText(c,4,y+rh/2+4);o.x.fillStyle="#1f3a2a";o.x.fillRect(Lx,y,o.w-Lx-10,rh-4);
+  H.filter(e=>e.car==c).forEach(e=>{const a=X(Math.max(t0,e.t-e.gone)),b=X(e.t);o.x.fillStyle="#c58bff";o.x.fillRect(a,y,Math.max(2,b-a),rh-4);HIT.cAw.push([(a+b)/2,y+rh/2,e])})});axisT(o,t0,t1,Lx,8);hover("cAw",e=>"<b>away "+dur(e.gone)+"</b>, back "+ft(e.t)+"<br>"+esc(e.x));
+ $("aws").innerHTML="Green = at home, purple = out of reach of the garage. "+H.length+" returns logged, "+dur(H.reduce((s,e)=>s+e.gone,0))+" away in all.";}
+let SORT={k:"t",d:-1};
+function table(L){const R=L.slice().sort((a,b)=>(a[SORT.k]>b[SORT.k]?1:a[SORT.k]<b[SORT.k]?-1:0)*SORT.d);$("evc").textContent=L.length+" events"+(L.length>800?", showing 800":"");
+ const th=(k,n)=>"<th data-k='"+k+"'>"+n+(SORT.k==k?(SORT.d>0?" &#9650;":" &#9660;"):"")+"</th>";
+ $("ev").innerHTML="<table><tr>"+th("t","Time")+th("car","Car")+th("g","Group")+th("k","Kind")+th("x","Text")+"</tr>"+R.slice(0,800).map(e=>"<tr><td style='border-left:4px solid "+G[e.g][1]+"'>"+ft(e.t)+"</td><td>"+esc(e.car)+"</td><td style='color:"+G[e.g][1]+"'>"+G[e.g][0]+"</td><td>"+esc(e.k)+"</td><td style='white-space:normal'>"+esc(e.x)+"</td></tr>").join("")+"</table>";
+ $("ev").querySelectorAll("th").forEach(h=>h.onclick=()=>{const k=h.dataset.k;SORT=SORT.k==k?{k,d:-SORT.d}:{k,d:k=="t"?-1:1};table(sel())})}
+function setRange(a,b){F.a=a;F.b=b;$("fA").value=a!=null?fd(a):"";$("fB").value=b!=null?fd(b-1):"";draw()}
+function dl(name,txt,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+function csvq(s){s=String(s);return /[",\n;]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
+/* ---------- wiring ---------- */
+function readFiles(fl){const P=[...fl].map(f=>f.text());Promise.all(P).then(T=>{let n=0;T.forEach(t=>n+=addText(t));rebuild();$("lst").textContent=n+" new lines from "+fl.length+" file"+(fl.length>1?"s":"")+" · "+LINES.size+" kept in this browser"})}
+$("bPick").onclick=()=>$("fi").click();$("fi").onchange=e=>readFiles(e.target.files);
+const dz=$("drop");["dragenter","dragover"].forEach(k=>dz.addEventListener(k,e=>{e.preventDefault();dz.classList.add("over")}));["dragleave","drop"].forEach(k=>dz.addEventListener(k,e=>{e.preventDefault();dz.classList.remove("over")}));dz.addEventListener("drop",e=>readFiles(e.dataTransfer.files));
+$("bLap").onclick=()=>fetch("http://localhost:8777/carlog_all").then(r=>{if(!r.ok)throw r.status;return r.text()}).then(t=>{const n=addText(t);rebuild();$("lst").textContent=n+" new lines from the laptop archive · "+LINES.size+" kept"}).catch(()=>{$("lst").textContent="The laptop archive did not answer: it needs the RSSI monitor running on this computer (tools/rssi/rssi_monitor.py)."});
+$("bSave").onclick=()=>dl("wolftronix-carlog-all.txt","# WolfTronix car log (epoch since 2000 | car | kind | text)\n"+[...LINES].sort().join("\n")+"\n","text/plain");
+$("bClr").onclick=()=>{if(!confirm("Forget the log kept in this browser? Your exported files are not touched."))return;LINES=new Set();store.del();rebuild();$("lst").textContent="forgotten"};
+$("bCsv").onclick=()=>dl("wolftronix-events.csv","time,car,group,kind,value,text\n"+sel().map(e=>[fd(e.t)+" "+ft(e.t).slice(6),e.car,G[e.g][0],e.k,e.v==null?"":e.v,e.x].map(csvq).join(",")).join("\n")+"\n","text/csv");
+$("fCar").onchange=e=>{F.car=e.target.value;draw()};$("fQ").oninput=e=>{F.q=e.target.value.trim();draw()};
+$("fA").onchange=e=>{F.a=e.target.value?new Date(e.target.value+"T00:00").getTime()/1000:null;draw()};$("fB").onchange=e=>{F.b=e.target.value?new Date(e.target.value+"T00:00").getTime()/1000+86400:null;draw()};
+document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{const r=+b.dataset.r;if(!r||!EV.length)return setRange(null,null);const end=EV[EV.length-1].t+1;setRange(end-r*86400,end)});
+let rt;addEventListener("resize",()=>{clearTimeout(rt);rt=setTimeout(()=>EV.length&&draw(),200)});
+addText(store.get());rebuild();
+</script>
+</body>
+</html>
