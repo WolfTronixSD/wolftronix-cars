@@ -185,6 +185,13 @@ a{color:var(--warn)}
    <button class="sec" id="kClr">Clear</button>
   </div>
   <div id="kVerd" style="font-size:18px;font-weight:700;min-height:26px"></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px;flex-wrap:wrap">
+   <b>Jolt over time</b>
+   <span class="kwin" style="display:flex;gap:6px"><button class="sec" data-w="60">1 min</button><button class="sec" data-w="120" style="outline:2px solid var(--ok)">2 min</button><button class="sec" data-w="300">5 min</button><button class="sec" data-w="600">10 min</button></span>
+  </div>
+  <canvas id="kPlot" style="width:100%;height:230px;display:block;background:#0b0d12;border-radius:10px;margin-top:6px"></canvas>
+  <div style="margin-top:12px"><b>Braking / acceleration over time</b> <small style="color:var(--mut)">(forward g from the box sensor; + = speeding up)</small></div>
+  <canvas id="gPlot" style="width:100%;height:200px;display:block;background:#0b0d12;border-radius:10px;margin-top:6px"></canvas>
   <div style="margin-top:10px;font-weight:700">Hits</div>
   <div id="kList" style="font-size:15px;line-height:1.7"></div>
   <div id="help" style="margin-top:10px">Knock on the car, slam a door, push on a fender or lean on it, and watch which ones go past the yellow line: those would wake the alarm when the car is parked (the knock threshold, shock_mg on the box). Lower threshold = more sensitive. Change it on the car dash ACCEL page (MORE / LESS sensitive) or in car.json. The box measures here at 50 times a second; parked it watches with the sensor's own low-power alarm, so the line is a close guide, not exact. Needs box 1.1.68 or newer.</div>
@@ -236,7 +243,7 @@ a{color:var(--warn)}
 </div>
 </section>
 <div id="help">The GPS LED blinking once a second means the module has a fix. If this page then shows 0 bytes/s, the wire from GPS TX to the box is the problem.</div>
-<footer id='ver' style='max-width:1180px;margin:20px auto 30px;padding:0 16px;font-size:13px;opacity:.85'>CarBox live page version <b>1.12</b> (2026-12-18) &middot; <details style='display:inline'><summary style='display:inline;cursor:pointer;text-decoration:underline'>history</summary><ul style='margin:8px 0 0;padding-left:18px;line-height:1.6'><li><b>1.12</b> <span style='opacity:.7'>2026-12-18</span> &middot; Arrows to go back day by day (up to a year): older weeks come from the box (1.1.69+), the phone keeps them; two watched pieces of one drive show as one row.</li><li><b>1.11.1</b> <span style='opacity:.7'>2026-12-18</span> &middot; Route map works (it stayed black); a drive saved when the box restarted no longer shows twice next to the live one.</li><li><b>1.11</b> <span style='opacity:.7'>2026-12-18</span> &middot; Knock test tab: see how hard a knock or hit is against the alarm threshold. Braking / acceleration and the score measured by the box's accelerometer, checked against GPS (box 1.1.68+), for every drive.</li><li><b>1.10</b> <span style='opacity:.7'>2026-12-17</span> &middot; Tap a drive for its route on a map; Parked card (town, since when, Apple / Google Maps); this week vs last week chart per day.</li><li><b>1.9</b> <span style='opacity:.7'>2026-12-17</span> &middot; Part of town and ZIP for each start / end (the real town: Scottsdale, not Phoenix); the same drive saved again after a reload counts once; live top speed from the box (1.1.66); commute card with town names.</li><li><b>1.8.1</b> <span style='opacity:.7'>2026-12-17</span> &middot; Today miles: a drive the phone joined late counts whole (the box's distance from its start), not only from connecting.</li><li><b>1.8</b> <span style='opacity:.7'>2026-12-17</span> &middot; Town where each drive started and ended; times in the local time zone of the drive (box 1.1.65+ for the box's drives).</li><li><b>1.7.1</b> <span style='opacity:.7'>2026-12-17</span> &middot; The same drive saved more than once in the box counts once (Yesterday / week were far too high).</li><li><b>1.7</b> <span style='opacity:.7'>2026-12-17</span> &middot; Big "Pick a main.py file" box. Today and This week count every drive the box saved (box 1.1.64+), not only the ones the phone watched; Yesterday button.</li><li><b>1.6</b> <span style='opacity:.7'>2026-12-02</span> &middot; Commute card on Today (last trip against your others on the same route).</li><li><b>1.5</b> <span style='opacity:.7'>2026-12-02</span> &middot; Find my car: distance and direction from the phone, map links.</li><li><b>1.4</b> <span style='opacity:.7'>2026-12-02</span> &middot; Drive score per trip and best of the week; night red auto by sunset at the car.</li><li><b>1.3</b> <span style='opacity:.7'>2026-11-28</span> &middot; Single wrong GPS speed held back; heading from the GPS course (box 1.1.60+).</li><li><b>1.2</b> <span style='opacity:.7'>2026-11-28</span> &middot; 4 speedometer looks (tap to switch), smooth needle, heading fix, beep explains itself.</li><li><b>1.1</b> <span style='opacity:.7'>2026-11-27</span> &middot; Track tab (lap timer, 60-0, G-G), sky view, share card, encrypted updates over Bluetooth.</li><li><b>1.0</b> <span style='opacity:.7'>2026-11-27</span> &middot; Drive and Today tabs, live GPS over Bluetooth.</li></ul></details></footer>
+<footer id='ver' style='max-width:1180px;margin:20px auto 30px;padding:0 16px;font-size:13px;opacity:.85'>CarBox live page version <b>1.13</b> (2026-12-18) &middot; <details style='display:inline'><summary style='display:inline;cursor:pointer;text-decoration:underline'>history</summary><ul style='margin:8px 0 0;padding-left:18px;line-height:1.6'><li><b>1.13</b> <span style='opacity:.7'>2026-12-18</span> &middot; Knock test: g over time (1 to 10 min) with the alarm and accident lines, and braking / acceleration g with its limits; markers placed by themselves on every hit, the biggest jolt and each hard braking / acceleration.</li><li><b>1.12</b> <span style='opacity:.7'>2026-12-18</span> &middot; Arrows to go back day by day (up to a year): older weeks come from the box (1.1.69+), the phone keeps them; two watched pieces of one drive show as one row.</li><li><b>1.11.1</b> <span style='opacity:.7'>2026-12-18</span> &middot; Route map works (it stayed black); a drive saved when the box restarted no longer shows twice next to the live one.</li><li><b>1.11</b> <span style='opacity:.7'>2026-12-18</span> &middot; Knock test tab: see how hard a knock or hit is against the alarm threshold. Braking / acceleration and the score measured by the box's accelerometer, checked against GPS (box 1.1.68+), for every drive.</li><li><b>1.10</b> <span style='opacity:.7'>2026-12-17</span> &middot; Tap a drive for its route on a map; Parked card (town, since when, Apple / Google Maps); this week vs last week chart per day.</li><li><b>1.9</b> <span style='opacity:.7'>2026-12-17</span> &middot; Part of town and ZIP for each start / end (the real town: Scottsdale, not Phoenix); the same drive saved again after a reload counts once; live top speed from the box (1.1.66); commute card with town names.</li><li><b>1.8.1</b> <span style='opacity:.7'>2026-12-17</span> &middot; Today miles: a drive the phone joined late counts whole (the box's distance from its start), not only from connecting.</li><li><b>1.8</b> <span style='opacity:.7'>2026-12-17</span> &middot; Town where each drive started and ended; times in the local time zone of the drive (box 1.1.65+ for the box's drives).</li><li><b>1.7.1</b> <span style='opacity:.7'>2026-12-17</span> &middot; The same drive saved more than once in the box counts once (Yesterday / week were far too high).</li><li><b>1.7</b> <span style='opacity:.7'>2026-12-17</span> &middot; Big "Pick a main.py file" box. Today and This week count every drive the box saved (box 1.1.64+), not only the ones the phone watched; Yesterday button.</li><li><b>1.6</b> <span style='opacity:.7'>2026-12-02</span> &middot; Commute card on Today (last trip against your others on the same route).</li><li><b>1.5</b> <span style='opacity:.7'>2026-12-02</span> &middot; Find my car: distance and direction from the phone, map links.</li><li><b>1.4</b> <span style='opacity:.7'>2026-12-02</span> &middot; Drive score per trip and best of the week; night red auto by sunset at the car.</li><li><b>1.3</b> <span style='opacity:.7'>2026-11-28</span> &middot; Single wrong GPS speed held back; heading from the GPS course (box 1.1.60+).</li><li><b>1.2</b> <span style='opacity:.7'>2026-11-28</span> &middot; 4 speedometer looks (tap to switch), smooth needle, heading fix, beep explains itself.</li><li><b>1.1</b> <span style='opacity:.7'>2026-11-27</span> &middot; Track tab (lap timer, 60-0, G-G), sky view, share card, encrypted updates over Bluetooth.</li><li><b>1.0</b> <span style='opacity:.7'>2026-11-27</span> &middot; Drive and Today tabs, live GPS over Bluetooth.</li></ul></details></footer>
 <script>
 const SVC="7a5e0001-3c1d-4b8e-9f2a-0c4b5d6e7f80",DATA="7a5e0002-3c1d-4b8e-9f2a-0c4b5d6e7f80",CMD="7a5e0003-3c1d-4b8e-9f2a-0c4b5d6e7f80";
 const $=id=>document.getElementById(id);
@@ -395,7 +402,7 @@ $("bReset").onclick=()=>{endTrip();D.top=0;D.t0=null;D.r060=null;D.rQm=null;rend
 $("alertV").onchange=()=>LS.set("cb_alert",+$("alertV").value||0);
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("on",x===b));
-  ["drive","track","today","knock","gps","update"].forEach(t=>{$("p_"+t).hidden=t!==b.dataset.tab});
+  ["drive","track","today","knock","gps","update"].forEach(t=>{$("p_"+t).hidden=t!==b.dataset.tab});if(b.dataset.tab==="knock")setTimeout(()=>{knockPlot(K.thr||96);gPlot()},30);
   if(b.dataset.tab==="today")renderToday();
   if(!beepCtx){try{beepCtx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}
   keepAwake()});
@@ -503,11 +510,55 @@ $("gauge").addEventListener("click",()=>{G.style=(G.style+1)%GF.length;LS.set("c
 requestAnimationFrame(gaugeFrame);
 function fmtT(s){s=Math.max(0,s|0);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
 // 1.11: knock test: the box sends its biggest jolt of each second (kp, mg) and the parked knock threshold (km, mg)
-const K={hold:0,hits:[],last:0};
+const K={hold:0,hits:[],last:0,ser:[],win:120,hb:null,ha:null};
+// 1.13: g against time. Jolt on a log scale (small knocks show) with the alarm wake line and the accident line;
+// forward g with the hard braking / acceleration limits. Markers by themselves: every jolt past the wake line, the
+// biggest one in view, and each hard braking / acceleration the box counted.
+function cvs(id){const c=$(id),r=window.devicePixelRatio||1,w=c.clientWidth||600,h=c.clientHeight||200;
+  if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}
+  const x=c.getContext("2d");x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,w,h);return {x:x,w:w,h:h}}
+function tlab(x,X0,W,now,L,T,H){x.fillStyle="#8b919c";x.font="11px system-ui";
+  const st=K.win<=60?10:K.win<=120?20:K.win<=300?60:120;for(let s=0;s<=K.win;s+=st){const px=L+W-(s/K.win)*W;x.textAlign=s?"center":"right";
+    x.fillText(s?"-"+(s>=60&&s%60===0?s/60+"m":s+"s"):"now",px,T+H+14);x.strokeStyle="rgba(255,255,255,.06)";x.beginPath();x.moveTo(px,T);x.lineTo(px,T+H);x.stroke()}}
+function mark(x,px,py,txt,col,up){x.fillStyle=col;x.beginPath();if(up){x.moveTo(px,py-3);x.lineTo(px-5,py-11);x.lineTo(px+5,py-11)}else{x.moveTo(px,py+3);x.lineTo(px-5,py+11);x.lineTo(px+5,py+11)}x.fill();
+  x.font="bold 11px system-ui";x.textAlign="center";const ty=up?py-14:py+23;x.lineWidth=3;x.strokeStyle="#0b0d12";x.strokeText(txt,px,ty);x.fillText(txt,px,ty)}
+function knockPlot(thr){
+  const {x,w,h}=cvs("kPlot"),L=40,R=8,T=24,B=22,W=w-L-R,H=h-T-B,now=Date.now(),lo=0.01,hi=4;
+  const yv=g=>T+H-H*Math.log10(Math.max(lo,Math.min(hi,g))/lo)/Math.log10(hi/lo),xv=t=>L+W-((now-t)/1000/K.win)*W;
+  x.font="11px system-ui";x.textAlign="right";x.fillStyle="#8b919c";
+  for(const g of [0.02,0.05,0.1,0.2,0.5,1,2,4]){const y=yv(g);x.fillText(g+"",L-4,y+4);x.strokeStyle="rgba(255,255,255,.07)";x.beginPath();x.moveTo(L,y);x.lineTo(L+W,y);x.stroke()}
+  tlab(x,0,W,now,L,T,H);
+  const line=(g,col,txt)=>{const y=yv(g);x.strokeStyle=col;x.setLineDash([6,4]);x.lineWidth=1.5;x.beginPath();x.moveTo(L,y);x.lineTo(L+W,y);x.stroke();x.setLineDash([]);x.fillStyle=col;x.textAlign="left";x.font="bold 11px system-ui";x.fillText(txt,L+4,y-4)};
+  line(thr/1000,"#ffc300","alarm wakes "+(thr/1000).toFixed(2)+" g");line(2.5,"#ff4b3e","accident 2.5 g");
+  const P=K.ser.filter(p=>now-p.t<=K.win*1000&&p.kp!=null);if(!P.length){x.fillStyle="#8b919c";x.textAlign="center";x.fillText("waiting for the box (1.1.68+) ...",L+W/2,T+H/2);return}
+  x.lineWidth=2;x.strokeStyle="#3ccf6a";x.beginPath();P.forEach((p,i)=>{const px=xv(p.t),py=yv(p.kp/1000);i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();
+  let mx=P[0];const hits=[];P.forEach((p,i)=>{if(p.kp>mx.kp)mx=p;const a=P[i-1],b=P[i+1];if(p.kp>=thr&&(!a||a.kp<=p.kp)&&(!b||b.kp<p.kp))hits.push(p)});
+  let lastX=-99;for(const p of hits){const px=xv(p.t);if(px-lastX<26)continue;lastX=px;mark(x,px,yv(p.kp/1000),(p.kp/1000).toFixed(2),p.kp>=2500?"#ff4b3e":"#ffc300",true)}
+  if(!hits.includes(mx)&&mx.kp>0)mark(x,xv(mx.t),yv(mx.kp/1000),"max "+(mx.kp/1000).toFixed(2),"#cfd5dd",true)}
+function gPlot(){
+  const {x,w,h}=cvs("gPlot"),L=40,R=8,T=20,B=22,W=w-L-R,H=h-T-B,now=Date.now(),lim=0.6;
+  const yv=g=>T+H/2-(Math.max(-lim,Math.min(lim,g))/lim)*(H/2),xv=t=>L+W-((now-t)/1000/K.win)*W;
+  x.font="11px system-ui";x.textAlign="right";x.fillStyle="#8b919c";
+  for(const g of [-0.6,-0.4,-0.2,0,0.2,0.4,0.6]){const y=yv(g);x.fillText((g>0?"+":"")+g,L-4,y+4);x.strokeStyle=g?"rgba(255,255,255,.07)":"rgba(255,255,255,.25)";x.beginPath();x.moveTo(L,y);x.lineTo(L+W,y);x.stroke()}
+  tlab(x,0,W,now,L,T,H);
+  const line=(g,col,txt,up)=>{const y=yv(g);x.strokeStyle=col;x.setLineDash([6,4]);x.lineWidth=1.5;x.beginPath();x.moveTo(L,y);x.lineTo(L+W,y);x.stroke();x.setLineDash([]);x.fillStyle=col;x.textAlign="left";x.font="bold 11px system-ui";x.fillText(txt,L+4,up?y-4:y+13)};
+  line(0.30,"#ffc300","hard acceleration +0.30 g",true);line(-0.35,"#ff4b3e","hard braking -0.35 g",false);
+  const P=K.ser.filter(p=>now-p.t<=K.win*1000&&p.lg!=null);
+  if(!P.length){x.fillStyle="#8b919c";x.textAlign="center";x.font="11px system-ui";x.fillText("shows while driving (box 1.1.68+)",L+W/2,T+H/2-12);return}
+  x.lineWidth=2;x.strokeStyle="#4fc3ff";x.beginPath();P.forEach((p,i)=>{const px=xv(p.t),py=yv(p.lg);i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();
+  // the marker sits on the strongest reading within 2 s of the count (the count comes a moment after the peak)
+  const pk=(p,sg)=>P.filter(q=>Math.abs(q.t-p.t)<=2500).reduce((a,q)=>sg*q.lg>sg*a.lg?q:a,p);
+  for(const e of P){if(!e.ev)continue;const p=pk(e,e.ev==="b"?-1:1);if(e.ev==="b")mark(x,xv(p.t),yv(p.lg),"B "+p.lg.toFixed(2),"#ff4b3e",false);else mark(x,xv(p.t),yv(p.lg),"A +"+p.lg.toFixed(2),"#ffc300",true)}
+  if(P[P.length-1].uq<100){x.fillStyle="#8b919c";x.textAlign="right";x.font="11px system-ui";x.fillText("box still learning which way is forward ("+(P[P.length-1].uq||0)+"%)",L+W-4,T+12)}}
+document.querySelectorAll(".kwin button").forEach(b=>b.onclick=()=>{K.win=+b.dataset.w;document.querySelectorAll(".kwin button").forEach(c=>c.style.outline=c===b?"2px solid var(--ok)":"");knockPlot(K.thr||96);gPlot()});
 const kx=mg=>Math.min(100,100*Math.log10(1+mg/20)/Math.log10(1+4000/20));   // 0 .. 4 g, log scale so small knocks show
 function knockUpdate(p){
   if(p.kp==null){$("kSt").textContent=p.v?"Box "+p.v+": the knock test needs 1.1.68 or newer":"";return}
-  const mg=p.kp,thr=p.km||96,cr=2500,now=Date.now();
+  const mg=p.kp,thr=p.km||96,cr=2500,now=Date.now();K.thr=thr;
+  // 1.13: the time series; a rise of the box's counters marks that second as a hard braking / acceleration
+  const ev=K.hb!=null&&p.hb>K.hb?"b":K.ha!=null&&p.ha>K.ha?"a":null;if(p.hb!=null){K.hb=p.hb;K.ha=p.ha}
+  K.ser.push({t:now,kp:mg,lg:p.lg!=null&&p.uq>=100?p.lg:null,uq:p.uq,ev:ev});while(K.ser.length&&now-K.ser[0].t>600000)K.ser.shift();
+  if(!$("p_knock").hidden){knockPlot(thr);gPlot()}
   $("kSt").textContent="Live from the box "+(p.v||"");
   $("kNow").textContent=(mg/1000).toFixed(2)+" g";$("kNow").style.color=mg>=cr?"var(--bad)":mg>=thr?"var(--warn)":"";
   $("kBar").style.width=kx(mg)+"%";$("kBar").style.background=mg>=cr?"var(--bad)":mg>=thr?"var(--warn)":"var(--ok)";
@@ -890,7 +941,7 @@ $("bShare").onclick=async()=>{const c=document.createElement("canvas");c.width=1
     try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:"CarBox"});return}}catch(e){}
     const u=URL.createObjectURL(blob);$("shareOut").innerHTML='<img src="'+u+'" style="width:100%;border-radius:12px" alt="Share card"><div id="help">Long-press the picture to save or share it.</div>'},"image/png")};
 renderTrack();drawSky();
-document.getElementById("kClr").onclick=()=>{K.hold=0;K.hits=[];$("kList").innerHTML="";$("kPk").textContent="-"};
+document.getElementById("kClr").onclick=()=>{K.hold=0;K.hits=[];K.ser=[];$("kList").innerHTML="";$("kPk").textContent="-"};
 </script>
 </body>
 </html>
